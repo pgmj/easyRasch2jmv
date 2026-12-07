@@ -129,7 +129,7 @@ than leaving it to an interval width (Johansson, 2025, 2026).
 
 - **Reliability** — Cronbach's α, the WLE-based PSI, marginal
   reliability, and RMU from plausible values (Bignardi, Kievit &
-  Bürkner, 2025), computed by `easyRasch2::RMreliability()`; optional
+  Bürkner, 2026), computed by `easyRasch2::RMreliability()`; optional
   bootstrap HDCIs for α, PSI, and Marginal. Marginal reliability is the
   latent-density-weighted mean of the conditional reliability; before
   version 3.2.0 it was Green's (1984) subtractive coefficient and its
@@ -262,9 +262,9 @@ Theory (Version 1.4.0) [R].
 
 ## References
 
-- Bignardi, G., Kievit, R., & Bürkner, P. C. (2025). A general method for
+- Bignardi, G., Kievit, R., & Bürkner, P. C. (2026). A general method for
   estimating reliability using Bayesian measurement uncertainty. PsyArXiv.
-  <https://doi.org/10.31234/osf.io/h54k8>
+  <https://osf.io/preprints/psyarxiv/h54k8>
 - Caronni, A., Picardi, M., Scarano, S., Rota, V., & Amadei, M. (2026).
   Improving single-subject change assessment: deriving the minimal detectable
   change of questionnaires' ordinal scores from Rasch analysis measures.

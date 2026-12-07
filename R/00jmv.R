@@ -220,10 +220,10 @@
     `bignardi2025`=list(
         `type`="article", 
         `author`="Bignardi, G., Kievit, R., & B\u00FCrkner, P. C.", 
-        `year`=2025, 
+        `year`=2026, 
         `title`="A general method for estimating reliability using Bayesian Measurement Uncertainty", 
         `publisher`="PsyArXiv", 
-        `url`="https://doi.org/10.31234/osf.io/h54k8"), 
+        `url`="https://osf.io/preprints/psyarxiv/h54k8"), 
     `mislevy1991`=list(
         `type`="article", 
         `author`="Mislevy, R. J.", 

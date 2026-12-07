@@ -1,4 +1,4 @@
-# easyRasch2jmv (development version)
+# easyRasch2jmv 3.3.1
 
 ## All simulation analyses
 
