@@ -13,8 +13,9 @@ iterations.
 
 A distinguishing feature, inherited from easyRasch2, is the use of
 parametric-bootstrap critical values in place of rule-of-thumb cutoffs. In
-Conditional Item Infit, Item-Restscore Correlations and the two local
-dependence analyses, items and item pairs are flagged on a
+Conditional Item Infit (also after multiple imputation), Item-Restscore
+Correlations and the two local dependence analyses, items and item pairs
+are flagged on a
 multiplicity-corrected bootstrap *p*-value
 (Westfall-Young family-wise, or FDR) once simulation-based cutoffs are
 enabled, which controls the error rate across the whole set of tests rather
@@ -44,7 +45,9 @@ is linked below.
   `easyRasch2::RMitemInfitMI()`. Optional simulation-based cutoffs
   impute each simulated dataset again with the same settings, so the
   expected range and the multiplicity-corrected bootstrap *p*-values
-  include the imputation (`easyRasch2::RMitemInfitCutoffMI()`). Book
+  include the imputation (`easyRasch2::RMitemInfitCutoffMI()`). Items
+  flag on the corrected *p*-value by default, as in Conditional Item
+  Infit. Book
   chapter: [Conditional infit after multiple
   imputation](https://pgmj.github.io/rasch_book/chapters/infit-mi.html).
 - **Item-Restscore Correlations** — observed vs model-expected
@@ -73,16 +76,18 @@ is linked below.
   scored?](https://pgmj.github.io/rasch_book/chapters/category-fit.html).
 - **Item Characteristic Curves (CICC)** — expected item score curves
   with observed class-interval averages overlaid (Kreiner-style
-  graphical item fit), via `easyRasch2::RMitemICCPlot()`; optional DIF
-  variable with per-group observed averages and partial-gamma
-  annotations.
+  graphical item fit), via `easyRasch2::RMitemICCPlot()`. A model-based
+  band around the expected curve (on by default) shows where the
+  observed averages should fall if the model holds. Optional DIF
+  variable with per-group observed averages and the partial gamma
+  coefficient per item, an effect size, not a test.
 
 ### Local dependence
 
-- **Q3 Residual Correlation Matrix** — Yen's Q3 (Yen, 1984) via the
+- **$Q_3$ Residual Correlations** — Yen's $Q_3$ (Yen, 1984) via the
   `easyRasch2` package (CML item estimation with WLE person estimates),
   with optional simulation-based cutoffs (Christensen et al., 2017;
-  [Johansson, 2024](https://pgmj.github.io/simcutoffs.html)), a Q3
+  [Johansson, 2024](https://pgmj.github.io/simcutoffs.html)), a $Q_3$
   heatmap, and a per-pair distribution plot. With cutoffs enabled, item
   pairs flag on the multiplicity-corrected bootstrap *p*-value by
   default (Johansson, 2026b). Numerically identical to
@@ -150,8 +155,8 @@ is linked below.
   terminal node and its rule can be saved to the dataset, to follow up a
   split with DIF Tests or DIF Impact.
 - **Item Characteristic Curves (CICC)** — with a DIF variable, plots each
-  group's observed averages against the model curve, with partial gamma
-  annotations. See *Item fit* above.
+  group's observed averages against the model curve, with the partial
+  gamma coefficient as an effect size. See *Item fit* above.
 
 ### Reliability and targeting
 
@@ -321,7 +326,7 @@ Theory (Version 1.5.0) [R].
   unidimensionality testing in polytomous Rasch models. *Applied Psychological
   Measurement, 31*(1), 20–30. <https://doi.org/10.1177/0146621605286204>
 - Christensen, K. B., Makransky, G., & Horton, M. (2017). Critical values for
-  Yen's Q3: Identification of local dependence in the Rasch model using residual
+  Yen's $Q_3$: Identification of local dependence in the Rasch model using residual
   correlations. *Applied Psychological Measurement, 41*(3), 178–194.
   <https://doi.org/10.1177/0146621616677520>
 - Ferreira, J. A. (2024). Methods of testing a 'small' or 'moderate' number of

@@ -115,7 +115,7 @@ locdepq3Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 options=options,
                 name="",
-                title="Q3 Residual Correlation Matrix")
+                title="Q3 Residual Correlations")
             self$add(jmvcore::Table$new(
                 options=options,
                 name="q3Table",
@@ -272,7 +272,7 @@ locdepq3Base <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 weightsSupport = 'auto')
         }))
 
-#' Q3 Residual Correlation Matrix
+#' Q3 Residual Correlations
 #'
 #' Computes Yen's Q3 residual correlations between item pairs for local
 #' dependence assessment in Rasch models, using the easyRasch2 R package:

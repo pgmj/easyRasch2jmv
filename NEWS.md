@@ -1,4 +1,4 @@
-# easyRasch2jmv 4.0.0 (in development)
+# easyRasch2jmv 4.0.0
 
 Built against easyRasch2 1.5.0. Full record in `CHANGELOG-4.0.0.md`.
 
@@ -48,7 +48,7 @@ Built against easyRasch2 1.5.0. Full record in `CHANGELOG-4.0.0.md`.
 
 - Corrected bootstrap p-values change slightly, mostly below 1000 iterations
   (Conditional Item Infit, Item-Restscore Correlations, Q3 Residual
-  Correlation Matrix, Partial Gamma Local Dependence). The
+  Correlations, Partial Gamma Local Dependence). The
   familywise error rate is now controlled at any number of iterations, and
   the iteration notes say that below 1000 a flag close to .05 can change
   with the seed. **Corrected p-values change.**
@@ -58,8 +58,8 @@ Built against easyRasch2 1.5.0. Full record in `CHANGELOG-4.0.0.md`.
   case.**
 - The simulation figures show the interval the table uses (Conditional Item
   Infit, Conditional Item Infit (Multiple Imputation), Item-Restscore
-  Correlations, Dynamic CFA Fit-Index Cutoffs, Q3 Residual Correlation
-  Matrix, Partial Gamma Local Dependence). No table values change.
+  Correlations, Dynamic CFA Fit-Index Cutoffs, Q3 Residual Correlations,
+  Partial Gamma Local Dependence). No table values change.
 
 ## Conditional Item Infit (Multiple Imputation)
 
@@ -137,6 +137,9 @@ Built against easyRasch2 1.5.0. Full record in `CHANGELOG-4.0.0.md`.
   not a test.
 - Conditional ICC: the model-based band around the expected curve is now
   on by default.
+- *Q3 Residual Correlation Matrix* is renamed *Q3 Residual Correlations*,
+  since it gives the pairwise results as well as the matrix. Saved analyses
+  open as before.
 - Category Fit: with three or four groups, the group legends no longer run
   off the sides of the group plots.
 - Targeting Plot: MML threshold SEs and CIs (data with sparse categories)

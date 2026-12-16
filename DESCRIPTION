@@ -2,7 +2,7 @@ Package: easyRasch2jmv
 Type: Package
 Title: easyRasch2 for Jamovi
 Version: 4.0.0
-Date: 2026-12-15
+Date: 2026-12-16
 Author: Magnus Johansson
 Maintainer: Magnus Johansson <pgmj@pm.me>
 Description: Provides Rasch analysis functions for jamovi. All analyses delegate

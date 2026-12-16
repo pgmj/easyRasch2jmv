@@ -1,6 +1,6 @@
 ---
 name: locdepq3
-title: Q3 Residual Correlation Matrix
+title: Q3 Residual Correlations
 menuGroup: easyRasch2jmv
 menuSubgroup: Local dependence
 version: '1.0.0'

@@ -861,6 +861,16 @@ Checked by eye for `edu`, `gender` and four long made-up group labels.
 both defaults in `cicc.h.R` (hand-edited, regenerate on host). The band also
 draws with a DIF variable. NEWS updated.
 
+## Q3 analysis renamed (2026-12-16)
+
+Menu and analysis title "Q3 Residual Correlation Matrix" -> "Q3 Residual
+Correlations" (user request: it gives both the matrix and the pairwise
+results). Changed in `locdepq3.a.yaml`, `.u.yaml`, the top-level title of
+`.r.yaml`, `0000.yaml` (title and menuTitle), `locdepq3.h.R` (results
+title and roxygen title; hand-edited, regenerate on host), README and NEWS.
+The analysis name `locdepq3` is unchanged, so saved analyses open. The
+matrix table keeps its title "Q3 Residual Correlation Matrix".
+
 ## Still open
 
 - Host: run `jmvtools::prepare()` and then `jmvtools::install()` with
