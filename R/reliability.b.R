@@ -52,8 +52,8 @@ reliabilityClass <- R6::R6Class(
           sigma     = "Latent SD (logits)",
           margin    = "Marginal (curve mean)",
           green     = "Marginal (Green, superseded)",
-          sem       = "Average SEM (logits)",
-          info      = "Average test information"
+          sem       = "Median SEM (logits)",
+          info      = "Median test information"
         )
         if (isTRUE(self$options$useBenchmark))
           rows$bench <- "Respondents reaching the benchmark (%)"
@@ -111,8 +111,8 @@ reliabilityClass <- R6::R6Class(
         self$results$relTable$setNote("duplicate", dup_msg)
 
       # Respondents with no responses on any selected item are dropped up
-      # front: the bundled easyRasch2 release cannot fit all-NA rows
-      # (psychotools errors on polytomous and crashes on dichotomous data).
+      # front, so the note can report how many were used. easyRasch2 drops
+      # them itself as well, so this changes no estimate.
       n_total <- nrow(df)
       df <- df[rowSums(!is.na(df)) > 0, , drop = FALSE]
 
@@ -167,9 +167,13 @@ reliabilityClass <- R6::R6Class(
           seed = seed, theta = theta_range
         )
         if (!is.null(rel_cached) && identical(rel_cached$rel_sig, rel_sig)) {
-          results <- rel_cached$results
+          results   <- rel_cached$results
+          boot_drop <- rel_cached$boot_drop
         } else {
-          results <- suppressWarnings(suppressMessages(
+          # The package says how many bootstrap resamples it dropped and
+          # why in a message, which jamovi does not show. It is kept and
+          # restated as a footnote.
+          rel_run <- quiet_keep_messages(
             easyRasch2::RMreliability(
               df,
               conf_int    = conf_int,
@@ -182,11 +186,18 @@ reliabilityClass <- R6::R6Class(
               seed        = as.integer(seed),
               theta_range = theta_range,
               output      = "dataframe"
-            )
-          ))
+            ),
+            pattern = "bootstrap resamples were dropped"
+          )
+          results   <- rel_run$value
+          boot_drop <- rel_run$messages
         }
-        self$results$relCache$setState(
-          list(df = df, rel_sig = rel_sig, results = results))
+        self$results$relCache$setState(list(
+          df = df, rel_sig = rel_sig, results = results,
+          boot_drop = boot_drop))
+        if (length(boot_drop) > 0L)
+          self$results$relTable$setNote("bootdrop",
+                                        paste(boot_drop, collapse = " "))
 
         # 6. Populate table (rows created in .init(); fill values here).
         # Row order from the package is fixed: alpha, PSI, Marginal, RMU.
@@ -300,9 +311,9 @@ reliabilityClass <- R6::R6Class(
             theta     = theta_range,
             # The figure is cached alongside the summary, so the options
             # that move only the bootstrap band belong in this signature
-            # too. They cannot touch curve_df, which is always computed
+            # too. They cannot touch curve_res, which is always computed
             # with boot = FALSE, so a band change recomputes a 0.05 s
-            # data frame it did not have to. That is the cheaper mistake.
+            # summary it did not have to. That is the cheaper mistake.
             # All three count only while the band is drawn. With it off,
             # neither the interval width nor the seed can move the figure
             # or the summary, so editing them must not cost a refit.
@@ -317,13 +328,19 @@ reliabilityClass <- R6::R6Class(
           curve_cached <- self$results$curveCache$state
           if (!is.null(curve_cached) && !identical(curve_cached$df, df))
             curve_cached <- NULL
+          # A state saved before module 4.0.0 holds curve_df (summary in
+          # attributes) instead of curve_res, and is recomputed.
           if (!is.null(curve_cached) &&
+              !is.null(curve_cached$curve_res) &&
               identical(curve_cached$curve_sig, curve_sig)) {
-            curve_df   <- curve_cached$curve_df
+            curve_res  <- curve_cached$curve_res
+            band_drop  <- curve_cached$band_drop
             loc        <- curve_cached$loc
             curve_plot <- curve_cached$curve_plot
           } else {
-            curve_df <- suppressWarnings(suppressMessages(
+            # The list output carries the summary as a one-row data frame
+            # and the benchmark range as its own element.
+            curve_res <- suppressWarnings(suppressMessages(
               easyRasch2::RMreliabilityCurve(
                 df,
                 statistic   = self$options$curveStatistic,
@@ -333,7 +350,7 @@ reliabilityClass <- R6::R6Class(
                 boot        = FALSE,
                 show_density = isTRUE(self$options$showDensity),
                 n_nodes     = self$options$nNodes,
-                output      = "dataframe"
+                output      = "list"
               )
             ))
             # Where this sample actually sits, which is what the density
@@ -356,7 +373,7 @@ reliabilityClass <- R6::R6Class(
             # warm one none, which is how Person Change caches its own
             # figure. Stored built: 359 KB as a ggplot, 16 KB as a grob.
             # See er2_plot_grob().
-            curve_plot <- er2_plot_grob(suppressWarnings(suppressMessages(
+            band_run <- quiet_keep_messages(
               easyRasch2::RMreliabilityCurve(
                 df,
                 statistic    = self$options$curveStatistic,
@@ -371,14 +388,19 @@ reliabilityClass <- R6::R6Class(
                 show_density = isTRUE(self$options$showDensity),
                 n_nodes      = self$options$nNodes,
                 output       = "ggplot"
-              )
-            )))
+              ),
+              pattern = "bootstrap resamples were dropped"
+            )
+            curve_plot <- er2_plot_grob(
+              band_run$value, width_px = self$results$curvePlot$width)
+            band_drop  <- band_run$messages
           }
           self$results$curveCache$setState(list(
-            df = df, curve_sig = curve_sig, curve_df = curve_df, loc = loc,
-            curve_plot = curve_plot))
+            df = df, curve_sig = curve_sig, curve_res = curve_res, loc = loc,
+            curve_plot = curve_plot, band_drop = band_drop))
 
-          get <- function(nm) attr(curve_df, nm, exact = TRUE)
+          summ <- curve_res$summary
+          get <- function(nm) summ[[nm]]
           ct <- self$results$curveTable
           # jamovi renders every table cell with white-space: nowrap, so a
           # cell note is one unbreakable line and a long one widens the
@@ -412,24 +434,28 @@ reliabilityClass <- R6::R6Class(
             value = get("marginal_green"),
             notes = "superseded in 3.2.0"
           ))
+          # The median, not the root mean error variance: respondents
+          # beyond the items dominate the average, which can reach several
+          # logits when reliability is high. The package draws this median
+          # as the flat reference line on the SEM axis.
           ct$setRow(rowKey = "sem", values = list(
-            value = get("sem_average"),
-            notes = "root mean error variance"
+            value = get("sem_median"),
+            notes = "over the latent distribution"
           ))
-          # The information counterpart of the average SEM, and the same
+          # The information counterpart of the median SEM, and the same
           # quantity the package draws as the flat reference line on the
-          # information axis. Derived from the SEM rather than averaged
-          # over the grid, so the two rows describe one summary.
+          # information axis. Derived from the SEM rather than taken over
+          # the grid, so the two rows describe one summary.
           ct$setRow(rowKey = "info", values = list(
-            value = 1 / get("sem_average")^2,
-            notes = "1 / (average SEM)²"
+            value = 1 / get("sem_median")^2,
+            notes = "1 / (median SEM)²"
           ))
           if (!is.null(benchmark)) {
             # benchmark_range is a data.frame of xmin/xmax, one row per
             # qualifying stretch of the scale, and NULL when none reaches
             # the benchmark. The qualifying region can be disjoint, so all
             # rows are reported rather than just the outermost bounds.
-            rng <- get("benchmark_range")
+            rng <- curve_res$benchmark_range
             span <- if (is.null(rng) || !is.data.frame(rng) || nrow(rng) == 0L) {
               NULL
             } else {
@@ -486,7 +512,19 @@ reliabilityClass <- R6::R6Class(
             "what that row reported before module version 3.2.0, shown ",
             "here so earlier results can be reconciled."
           ))
+          ct$setNote("sem", paste0(
+            "Median SEM is the median over the fitted latent distribution, ",
+            "and the flat reference line in the figure. The root mean error ",
+            "variance shown before module version 4.0.0 is dominated by ",
+            "respondents beyond the items and can reach several logits ",
+            "when reliability is high."
+          ))
           if (!is.null(benchmark)) ct$setNote("bench", bench_note)
+          # Always set: curveTable is not cleared by the band options, so
+          # a note from an earlier band would otherwise stay.
+          ct$setNote("banddrop", if (length(band_drop) > 0L)
+            paste0("Bootstrap band: ", paste(band_drop, collapse = " "))
+          else NULL)
 
           n_ne <- get("n_not_estimable")
           if (!is.null(n_ne) && is.finite(n_ne) && n_ne > 0) {

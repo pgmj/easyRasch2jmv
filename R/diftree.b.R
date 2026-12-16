@@ -86,7 +86,20 @@ diftreeClass <- R6::R6Class(
           }
         )
         tbl <- res$table
-        es  <- attr(tbl, "effect_size")
+        es  <- res$effect_size
+
+        # --- Save to dataset: terminal node and its rule ------------------
+        # One membership row per row of the data passed (NA for rows the
+        # tree left out). Row numbers come from the data's row names, so
+        # the columns stay aligned under row filters.
+        memb <- res$membership
+        for (nm in c("outputNode", "outputRule")) {
+          if (!isTRUE(self$options[[nm]]) || is.null(memb)) next
+          out <- self$results[[nm]]
+          out$setRowNums(rownames(data))
+          out$setValues(if (nm == "outputNode") as.integer(memb$Node)
+                        else as.character(memb$Rule))
+        }
         is_mh <- identical(es, "MH")
 
         # --- Effect-size table ------------------------------------------
@@ -131,7 +144,14 @@ diftreeClass <- R6::R6Class(
                        if (self$options$pAdj == "fdr")
                          "Benjamini-Hochberg FDR" else "Bonferroni",
                        ") before classification.")
-              } else ""
+              } else {
+                # Same statement as the package caption, plus the reason
+                # (Henninger et al., 2025; RMdifTree() p_adj help).
+                paste0(" p-values not adjusted for multiple testing. ",
+                       "Without an adjustment, the chance of flagging at ",
+                       "least one item without DIF grows with the number ",
+                       "of items (Henninger et al., 2025).")
+              }
             )
           }
           table$setNote("class", class_note)
@@ -143,9 +163,8 @@ diftreeClass <- R6::R6Class(
             "The A/B/C boundaries are conventions from large-scale ",
             "educational testing, not values calibrated to this sample ",
             "and these items -- read the classification as a rough ",
-            "magnitude guide. For a sample-calibrated DIF test with a ",
-            "pre-specified grouping, use the Partial Gamma DIF analysis ",
-            "with simulation-based cutoffs."
+            "magnitude guide. For DIF tests with a pre-specified ",
+            "grouping, use the DIF Tests (LR and Anchored) analysis."
           ))
           if (is_mh && self$options$pAdj != "none") {
             table$setNote("padj", paste0(

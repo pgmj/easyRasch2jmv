@@ -13,12 +13,17 @@ iterations.
 
 A distinguishing feature, inherited from easyRasch2, is the use of
 parametric-bootstrap critical values in place of rule-of-thumb cutoffs. In
-Conditional Item Infit, Item-Restscore Correlations, Partial Gamma DIF and the
-two local dependence analyses, items and item pairs are flagged on a
+Conditional Item Infit, Item-Restscore Correlations and the two local
+dependence analyses, items and item pairs are flagged on a
 multiplicity-corrected bootstrap *p*-value
 (Westfall-Young family-wise, or FDR) once simulation-based cutoffs are
 enabled, which controls the error rate across the whole set of tests rather
-than leaving it to an interval width (Johansson, 2025, 2026).
+than leaving it to an interval width (Johansson, 2025, 2026b).
+
+The simulation studies behind several defaults in this release are
+collected in the book *Rasch Measurement Explorations* (Johansson, 2026a),
+at <https://pgmj.github.io/rasch_book/>. The chapter that backs an analysis
+is linked below.
 
 ## Analyses
 
@@ -30,20 +35,18 @@ than leaving it to an interval width (Johansson, 2025, 2026).
   (Johansson, 2025) and a dot-plot of observed vs simulated
   distributions. With cutoffs enabled, items flag on the
   multiplicity-corrected bootstrap *p*-value by default, with the
-  expected range shown alongside as a reference (Johansson, 2026).
+  expected range shown alongside as a reference (Johansson, 2026b).
   Numerically identical to `easyRasch2::RMitemInfit()` /
-  `RMitemInfitCutoff()` with the same seed and iterations.
+  `RMitemInfitCutoff()` with the same seed and iterations. Book chapter:
+  [Generalized S-X2 and conditional infit](https://pgmj.github.io/rasch_book/chapters/sx2-infit.html).
 - **Conditional Item Infit (Multiple Imputation)** — pooled infit MSQ
-  via Rubin's rules across `m` `mice` imputations (with optional
-  auxiliary variables in the imputation model), pooled by
-  `easyRasch2::RMitemInfitMI()`.
-- **Bootstrap Item-Restscore** — non-parametric bootstrap of
-  `iarm::item_restscore()` at a chosen sample size, via
-  `easyRasch2::RMitemRestscoreBoot()` (numerically identical draws and
-  classifications with the same seed). Each draw uses the asymptotic
-  test, so the percentages are flag rates at that sample size rather than
-  probabilities of misfit. For testing item fit, use the simulation-based
-  cutoffs in Item-Restscore Correlations.
+  via Rubin's rules across `m` `mice` imputations, pooled by
+  `easyRasch2::RMitemInfitMI()`. Optional simulation-based cutoffs
+  impute each simulated dataset again with the same settings, so the
+  expected range and the multiplicity-corrected bootstrap *p*-values
+  include the imputation (`easyRasch2::RMitemInfitCutoffMI()`). Book
+  chapter: [Conditional infit after multiple
+  imputation](https://pgmj.github.io/rasch_book/chapters/infit-mi.html).
 - **Item-Restscore Correlations** — observed vs model-expected
   item-restscore correlations via Goodman-Kruskal's gamma (Kreiner, 2011).
   Supports dichotomous and polytomous (Partial Credit Model) data.
@@ -54,6 +57,20 @@ than leaving it to an interval width (Johansson, 2025, 2026).
   range of the observed-minus-expected difference and a figure of the
   simulated distributions. Without them, the asymptotic *p*-values are
   shown with a note that they are miscalibrated under the Rasch model.
+  Book chapter: [Calibration of the asymptotic item-restscore
+  test](https://pgmj.github.io/rasch_book/chapters/restscore-asymptotic-null.html).
+- **Category Fit** — tests, per item, whether the response categories
+  work as the partial credit model predicts given the total score, with a
+  simulated reference distribution and a p-value per item corrected
+  across items (`easyRasch2::RMitemCatFit()`). Detects categories that
+  respondents do not distinguish or use in the wrong order, also when the
+  threshold estimates are ordered. A flag is not specific to the
+  categories, so it is read together with Conditional Item Infit. Four
+  plots show where an item departs (`RMitemCatFitPlot()`). With a group
+  variable (at most four groups), three of them are also drawn by group
+  with a simultaneous consistency band, a diagnostic for DIF without a
+  test. Book chapter: [Do the response categories work as
+  scored?](https://pgmj.github.io/rasch_book/chapters/category-fit.html).
 - **Item Characteristic Curves (CICC)** — expected item score curves
   with observed class-interval averages overlaid (Kreiner-style
   graphical item fit), via `easyRasch2::RMitemICCPlot()`; optional DIF
@@ -68,7 +85,7 @@ than leaving it to an interval width (Johansson, 2025, 2026).
   [Johansson, 2024](https://pgmj.github.io/simcutoffs.html)), a Q3
   heatmap, and a per-pair distribution plot. With cutoffs enabled, item
   pairs flag on the multiplicity-corrected bootstrap *p*-value by
-  default (Johansson, 2026). Numerically identical to
+  default (Johansson, 2026b). Numerically identical to
   `easyRasch2::RMlocdepQ3()` / `RMlocdepQ3Cutoff()` / `RMlocdepQ3Plot()`
   with the same seed and iterations.
 - **Partial Gamma Local Dependence** — partial-gamma coefficients per
@@ -78,7 +95,7 @@ than leaving it to an interval width (Johansson, 2025, 2026).
   `RMlocdepGammaPlot()`. With cutoffs enabled, each pair is tested once
   on the larger of its two directions (the *Gamma pair (max)* column)
   and flagged on the multiplicity-corrected bootstrap *p*-value by
-  default (Johansson, 2026).
+  default (Johansson, 2026b).
 
 ### Dimensionality / unidimensionality
 
@@ -103,24 +120,35 @@ than leaving it to an interval width (Johansson, 2025, 2026).
 
 ### Differential item functioning
 
-- **Andersen LR-test DIF** — Andersen's likelihood-ratio test via
-  `easyRasch2::RMdifLR()` (which remains based on `eRm::LRtest()`), with
-  per-group item or threshold locations, MaxDiff flagging, a faceted
-  figure of group-by-item locations, and a response-distribution
-  tileplot.
-- **Partial Gamma DIF** — partial-gamma coefficients for categorical
-  DIF variables, with a response-distribution tileplot; via
-  `easyRasch2::RMdifGamma()` / `RMdifGammaCutoff()` / `RMplotTile()`.
-  With simulation-based cutoffs enabled, items flag on the
-  multiplicity-corrected bootstrap *p*-value by default. The simulated
-  datasets keep each respondent's group and total score.
+- **DIF Tests (LR and Anchored)** — anchored Wald tests of item
+  locations, threshold locations and threshold spacing between two groups
+  (chosen as reference and focal group), with the forward anchor (a
+  consensus over 100 tie-break orderings) or the Gini anchor point, a
+  correction for multiple testing within each table, difference plots, the
+  Gini criterion plot and a response-distribution tileplot; via
+  `easyRasch2::RMdifAnchor()`. Andersen's likelihood-ratio test over all
+  groups of the DIF variable is optional (`easyRasch2::RMdifLR()`). It
+  needs no anchor but does not say which items differ. Book chapter:
+  [Anchored DIF tests for two groups](https://pgmj.github.io/rasch_book/chapters/dif-anchor-tests.html).
+- **DIF Impact** — the practical size of DIF in given items, usually those
+  DIF Tests flagged: the bias in a group difference (sum score and mean
+  WLE) from keeping the items rather than splitting them, in the
+  estimator's units, as a percentage of the difference, as an SMD and in
+  SE units. Optional: the impact of each item, the local bias of person
+  scores (table and curve), classification rates at a cut, a projection
+  to a target population, and a compare variable for comparing other
+  groups than the DIF groups. No cutoff or verdict. Via
+  `easyRasch2::RMdifImpact()`. Book chapter: [The practical impact of
+  DIF](https://pgmj.github.io/rasch_book/chapters/dif-impact.html).
 - **Tree-Based DIF** — model-based recursive partitioning for DIF via
   `easyRasch2::RMdifTree()` (psychotree Rasch/PCM trees; Strobl et al.,
   2015), splitting the sample wherever item parameters are unstable
   along one or more covariates, so groups need not be pre-specified.
   Each split's items get an A/B/C effect size (Mantel-Haenszel ETS Delta
   for dichotomous data, partial gamma for polytomous; Henninger et al.,
-  2023, 2025), with optional purification and pruning.
+  2023, 2025), with optional purification and pruning. Each respondent's
+  terminal node and its rule can be saved to the dataset, to follow up a
+  split with DIF Tests or DIF Impact.
 - **Item Characteristic Curves (CICC)** — with a DIF variable, plots each
   group's observed averages against the model curve, with partial gamma
   annotations. See *Item fit* above.
@@ -166,13 +194,18 @@ than leaving it to an interval width (Johansson, 2025, 2026).
   a pairing table is shown above the figure. Critical values are
   enumerated exactly rather than taken from a normal distribution: on
   short scales they sit well below 1.96, so the analysis needs no
-  simulation, iteration count or seed. Occasion-to-occasion fluctuation
+  simulation, iteration count or seed. They are computed per respondent
+  by default, which holds the error rate at every location. Pooled
+  critical values (for group summaries) and the exact test conditional on
+  the total over both occasions (Fischer, 2003) are options. Occasion-to-occasion fluctuation
   can be treated as noise by supplying a per-occasion retest SD, which
   can also be estimated from a stability study
   (`easyRasch2::RMretestSD()`). Locations, the change, its standard
   error, the change index, the p-value and the classification can be
   **saved as new variables**. The single-respondent case needs item
   parameters from an external calibration and is available only in R.
+  Book chapter: [An exact null for the Rasch change
+  index](https://pgmj.github.io/rasch_book/chapters/rci-exact-null.html).
 
 ### Visualization
 
@@ -183,8 +216,9 @@ than leaving it to an interval width (Johansson, 2025, 2026).
 ## Requirements
 
 All R-package dependencies are bundled with the module, so nothing needs
-to be installed separately: `easyRasch2`, `eRm`, `iarm`, `lavaan`, `mirt`,
-`psychotools`, `mice`, `psychotree`, `partykit`, `difR`, `ggplot2`,
+to be installed separately: `easyRasch2`, `iarm` (which brings `eRm`),
+`lavaan`, `mirt`, `psychotools`, `multcomp`, `mice`, `psychotree`,
+`partykit`, `difR`, `ggplot2`,
 `ggdist`, `ggtext`, `ggrepel`, `patchwork` and `scales`.
 
 ## Installation
@@ -199,10 +233,16 @@ For development version (see NEWS.md for changelog):
 
 ## Sample Data
 
-Two sample datasets are bundled with the module, both from R package `eRm`:
+Three sample datasets are bundled with the module:
 
 - **pcmdat2** — Polytomous dataset (50 persons × 5 items, scored 0–3)
 - **raschdat3** — Dichotomous dataset (50 persons × 8 items, scored 0–1)
+- **pcmdat2dif** — `pcmdat2` from R package `eRm` (300 persons × 4 items,
+  scored 0–2) with an added grouping variable `dif` (A/B) for the DIF
+  analyses
+
+Despite their names, the first two are not the `eRm` datasets `pcmdat2`
+and `raschdat3`.
 
 These can be loaded from jamovi's **Open** → **Data Library** after installing
 the module.
@@ -215,7 +255,7 @@ If you use easyRasch2jmv in published work, please cite it and jamovi itself. Al
 **easyRasch2jmv** (this jamovi module)
 
 Johansson, M. (2026). easyRasch2jmv: A jamovi module based on easyRasch2
-(Version 3.3.0) [Computer software].
+(Version 4.0.0) [Computer software].
 <https://github.com/pgmj/easyRasch2jmv>
 
 ```bibtex
@@ -223,7 +263,7 @@ Johansson, M. (2026). easyRasch2jmv: A jamovi module based on easyRasch2
   title  = {{easyRasch2jmv}: A {jamovi} module based on {easyRasch2}},
   author = {Magnus Johansson},
   year   = {2026},
-  note   = {jamovi module version 3.3.0},
+  note   = {jamovi module version 4.0.0},
   url    = {https://github.com/pgmj/easyRasch2jmv},
 }
 ```
@@ -245,7 +285,7 @@ The jamovi project. (2026). jamovi (Version 2.7) [Computer software]. <https://w
 **easyRasch2** (the underlying R package)
 
 Johansson, M. (2026). easyRasch2: Psychometric Analysis with Rasch Measurement
-Theory (Version 1.4.0) [R].
+Theory (Version 1.5.0) [R].
 <https://doi.org/10.32614/CRAN.package.easyRasch2>
 
 ```bibtex
@@ -253,7 +293,7 @@ Theory (Version 1.4.0) [R].
   title  = {{easyRasch2}: Psychometric Analysis with {Rasch} Measurement Theory},
   author = {Magnus Johansson},
   year   = {2026},
-  note   = {R package version 1.4.0},
+  note   = {R package version 1.5.0},
   doi    = {10.32614/CRAN.package.easyRasch2},
   url    = {https://doi.org/10.32614/CRAN.package.easyRasch2},
 }
@@ -287,6 +327,10 @@ Theory (Version 1.4.0) [R].
 - Ferreira, J. A. (2024). Methods of testing a 'small' or 'moderate' number of
   hypotheses simultaneously. *Journal of Statistical Theory and Practice,
   19*(6). <https://doi.org/10.1007/s42519-024-00412-4>
+- Fischer, G. H. (2003). The precision of gain scores under an item response
+  theory perspective: A comparison of asymptotic and exact conditional
+  inference about change. *Applied Psychological Measurement, 27*(1), 3–26.
+  <https://doi.org/10.1177/0146621602239474>
 - Green, B. F., Bock, R. D., Humphreys, L. G., Linn, R. L., & Reckase, M. D.
   (1984). Technical guidelines for assessing computerized adaptive tests.
   *Journal of Educational Measurement, 21*(4), 347–360.
@@ -307,9 +351,12 @@ Theory (Version 1.4.0) [R].
   residual correlations. <https://pgmj.github.io/simcutoffs.html>
 - Johansson, M. (2025). Detecting item misfit in Rasch models. *Educational
   Methods & Psychometrics, 3*(18). <https://doi.org/10.61186/emp.2025.5>
-- Johansson, M. (2026). Simulation-based cutoffs for conditional item fit in
+- Johansson, M. (2026a). *Rasch measurement explorations: Simulation studies
+  from the development of easyRasch2*. Zenodo.
+  <https://doi.org/10.5281/zenodo.25189608>
+- Johansson, M. (2026b). Simulation-based cutoffs for conditional item fit in
   Rasch models: Iterations, multiplicity correction, and decision stability.
-  *PsyArXiv*. <https://doi.org/10.31234/osf.io/7pqz4_v2>
+  *PsyArXiv*. <https://doi.org/10.31234/osf.io/7pqz4_v4>
 - Kreiner, S. (2011). A note on item-restscore association in Rasch models.
   *Applied Psychological Measurement, 35*(7), 557–561.
   <https://doi.org/10.1177/0146621611410227>

@@ -2,13 +2,15 @@
 
 export(itemrestscoreClass)
 export(locdepq3Class)
+export(catfitClass)
+export(catfit)
 export(iteminfitClass)
 export(iteminfit)
-export(partgamdifClass)
-export(partgamdif)
 export(iccplotClass)
 export(iccplot)
 export(targetingClass)
 export(targeting)
 
 importFrom(jmvcore, Analysis)
+export(difimpact)
+export(difimpactClass)

@@ -223,7 +223,7 @@ martinlofClass <- R6::R6Class(
         "T = ", round(res$T_obs, 2), "; Monte Carlo p = ",
         signif(res$p_value, 3), ".",
         iteration_note(self$options$iterations, 250L)
-      ))
+      ), width = er2_caption_chars(image$width))
 
       p <- ggplot2::ggplot(
         data.frame(T_rep = res$T_rep),
@@ -263,7 +263,7 @@ martinlofClass <- R6::R6Class(
       ))
       if (is.null(p)) return(FALSE)
 
-      print(er2_bump_text(p))
+      print(er2_bump_text(p, width_px = image$width))
       TRUE
     }
   )

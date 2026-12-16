@@ -8,11 +8,20 @@ lrdifOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         initialize = function(
             vars = NULL,
             difVar = NULL,
-            level = "item",
-            cutoff = 0.5,
-            sortByMaxDiff = FALSE,
-            showFigure = FALSE,
-            confLevel = 95,
+            refLevel = NULL,
+            focalLevel = NULL,
+            testItem = TRUE,
+            testThreshold = FALSE,
+            testSpacing = FALSE,
+            lrTest = FALSE,
+            anchor = "forward",
+            correction = "fwer",
+            seed = 20260113,
+            sortByDIF = FALSE,
+            showSE = FALSE,
+            showDiffPlot = FALSE,
+            showCriterion = FALSE,
+            showSpacingGroups = FALSE,
             showTileplot = FALSE,
             tileCutoff = 10,
             tilePercent = FALSE, ...) {
@@ -40,33 +49,71 @@ lrdifOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "ordinal"),
                 permitted=list(
                     "factor"))
-            private$..level <- jmvcore::OptionList$new(
-                "level",
-                level,
+            private$..refLevel <- jmvcore::OptionLevel$new(
+                "refLevel",
+                refLevel,
+                variable="(difVar)",
+                allowNone=TRUE)
+            private$..focalLevel <- jmvcore::OptionLevel$new(
+                "focalLevel",
+                focalLevel,
+                variable="(difVar)",
+                allowNone=TRUE)
+            private$..testItem <- jmvcore::OptionBool$new(
+                "testItem",
+                testItem,
+                default=TRUE)
+            private$..testThreshold <- jmvcore::OptionBool$new(
+                "testThreshold",
+                testThreshold,
+                default=FALSE)
+            private$..testSpacing <- jmvcore::OptionBool$new(
+                "testSpacing",
+                testSpacing,
+                default=FALSE)
+            private$..lrTest <- jmvcore::OptionBool$new(
+                "lrTest",
+                lrTest,
+                default=FALSE)
+            private$..anchor <- jmvcore::OptionList$new(
+                "anchor",
+                anchor,
                 options=list(
-                    "item",
-                    "threshold"),
-                default="item")
-            private$..cutoff <- jmvcore::OptionNumber$new(
-                "cutoff",
-                cutoff,
-                default=0.5,
-                min=0,
-                max=5)
-            private$..sortByMaxDiff <- jmvcore::OptionBool$new(
-                "sortByMaxDiff",
-                sortByMaxDiff,
+                    "forward",
+                    "gini"),
+                default="forward")
+            private$..correction <- jmvcore::OptionList$new(
+                "correction",
+                correction,
+                options=list(
+                    "fwer",
+                    "holm",
+                    "fdr_bh"),
+                default="fwer")
+            private$..seed <- jmvcore::OptionInteger$new(
+                "seed",
+                seed,
+                default=20260113)
+            private$..sortByDIF <- jmvcore::OptionBool$new(
+                "sortByDIF",
+                sortByDIF,
                 default=FALSE)
-            private$..showFigure <- jmvcore::OptionBool$new(
-                "showFigure",
-                showFigure,
+            private$..showSE <- jmvcore::OptionBool$new(
+                "showSE",
+                showSE,
                 default=FALSE)
-            private$..confLevel <- jmvcore::OptionNumber$new(
-                "confLevel",
-                confLevel,
-                default=95,
-                min=50,
-                max=99.9)
+            private$..showDiffPlot <- jmvcore::OptionBool$new(
+                "showDiffPlot",
+                showDiffPlot,
+                default=FALSE)
+            private$..showCriterion <- jmvcore::OptionBool$new(
+                "showCriterion",
+                showCriterion,
+                default=FALSE)
+            private$..showSpacingGroups <- jmvcore::OptionBool$new(
+                "showSpacingGroups",
+                showSpacingGroups,
+                default=FALSE)
             private$..showTileplot <- jmvcore::OptionBool$new(
                 "showTileplot",
                 showTileplot,
@@ -83,11 +130,20 @@ lrdifOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 
             self$.addOption(private$..vars)
             self$.addOption(private$..difVar)
-            self$.addOption(private$..level)
-            self$.addOption(private$..cutoff)
-            self$.addOption(private$..sortByMaxDiff)
-            self$.addOption(private$..showFigure)
-            self$.addOption(private$..confLevel)
+            self$.addOption(private$..refLevel)
+            self$.addOption(private$..focalLevel)
+            self$.addOption(private$..testItem)
+            self$.addOption(private$..testThreshold)
+            self$.addOption(private$..testSpacing)
+            self$.addOption(private$..lrTest)
+            self$.addOption(private$..anchor)
+            self$.addOption(private$..correction)
+            self$.addOption(private$..seed)
+            self$.addOption(private$..sortByDIF)
+            self$.addOption(private$..showSE)
+            self$.addOption(private$..showDiffPlot)
+            self$.addOption(private$..showCriterion)
+            self$.addOption(private$..showSpacingGroups)
             self$.addOption(private$..showTileplot)
             self$.addOption(private$..tileCutoff)
             self$.addOption(private$..tilePercent)
@@ -95,22 +151,40 @@ lrdifOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     active = list(
         vars = function() private$..vars$value,
         difVar = function() private$..difVar$value,
-        level = function() private$..level$value,
-        cutoff = function() private$..cutoff$value,
-        sortByMaxDiff = function() private$..sortByMaxDiff$value,
-        showFigure = function() private$..showFigure$value,
-        confLevel = function() private$..confLevel$value,
+        refLevel = function() private$..refLevel$value,
+        focalLevel = function() private$..focalLevel$value,
+        testItem = function() private$..testItem$value,
+        testThreshold = function() private$..testThreshold$value,
+        testSpacing = function() private$..testSpacing$value,
+        lrTest = function() private$..lrTest$value,
+        anchor = function() private$..anchor$value,
+        correction = function() private$..correction$value,
+        seed = function() private$..seed$value,
+        sortByDIF = function() private$..sortByDIF$value,
+        showSE = function() private$..showSE$value,
+        showDiffPlot = function() private$..showDiffPlot$value,
+        showCriterion = function() private$..showCriterion$value,
+        showSpacingGroups = function() private$..showSpacingGroups$value,
         showTileplot = function() private$..showTileplot$value,
         tileCutoff = function() private$..tileCutoff$value,
         tilePercent = function() private$..tilePercent$value),
     private = list(
         ..vars = NA,
         ..difVar = NA,
-        ..level = NA,
-        ..cutoff = NA,
-        ..sortByMaxDiff = NA,
-        ..showFigure = NA,
-        ..confLevel = NA,
+        ..refLevel = NA,
+        ..focalLevel = NA,
+        ..testItem = NA,
+        ..testThreshold = NA,
+        ..testSpacing = NA,
+        ..lrTest = NA,
+        ..anchor = NA,
+        ..correction = NA,
+        ..seed = NA,
+        ..sortByDIF = NA,
+        ..showSE = NA,
+        ..showDiffPlot = NA,
+        ..showCriterion = NA,
+        ..showSpacingGroups = NA,
         ..showTileplot = NA,
         ..tileCutoff = NA,
         ..tilePercent = NA)
@@ -120,9 +194,17 @@ lrdifResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "lrdifResults",
     inherit = jmvcore::Group,
     active = list(
-        lrtTable = function() private$.items[["lrtTable"]],
-        lrtNote = function() private$.items[["lrtNote"]],
-        lrtPlot = function() private$.items[["lrtPlot"]],
+        groupNote = function() private$.items[["groupNote"]],
+        lrTable = function() private$.items[["lrTable"]],
+        itemTable = function() private$.items[["itemTable"]],
+        thresholdTable = function() private$.items[["thresholdTable"]],
+        spacingTable = function() private$.items[["spacingTable"]],
+        difCache = function() private$.items[["difCache"]],
+        itemPlot = function() private$.items[["itemPlot"]],
+        thresholdPlot = function() private$.items[["thresholdPlot"]],
+        spacingPlot = function() private$.items[["spacingPlot"]],
+        spacingGroupsPlot = function() private$.items[["spacingGroupsPlot"]],
+        criterionPlot = function() private$.items[["criterionPlot"]],
         tileplot = function() private$.items[["tileplot"]]),
     private = list(),
     public=list(
@@ -130,45 +212,358 @@ lrdifResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 options=options,
                 name="",
-                title="Andersen LR-test DIF")
-            self$add(jmvcore::Table$new(
-                options=options,
-                name="lrtTable",
-                title="Per-group Item Locations",
-                rows=0,
-                refs=list(
-                    "easyRasch2jmv",
-                    "easyRasch2",
-                    "mair2007"),
-                clearWith=list(
-                    "vars",
-                    "difVar",
-                    "level",
-                    "cutoff",
-                    "sortByMaxDiff"),
-                columns=list()))
+                title="DIF Tests (LR and Anchored)")
             self$add(jmvcore::Html$new(
                 options=options,
-                name="lrtNote",
+                name="groupNote",
                 title="",
                 clearWith=list(
                     "vars",
                     "difVar",
-                    "level",
-                    "cutoff")))
-            self$add(jmvcore::Image$new(
+                    "refLevel",
+                    "focalLevel")))
+            self$add(jmvcore::Table$new(
                 options=options,
-                name="lrtPlot",
-                title="Per-group Locations",
-                width=600,
-                height=600,
-                renderFun=".lrtPlot",
-                visible="(showFigure)",
+                name="lrTable",
+                title="Global Likelihood-Ratio Test (Andersen)",
+                rows=1,
+                visible="(lrTest)",
+                refs=list(
+                    "easyRasch2jmv",
+                    "easyRasch2",
+                    "andersen1973"),
+                clearWith=list(
+                    "vars",
+                    "difVar"),
+                columns=list(
+                    list(
+                        `name`="chisq", 
+                        `title`="\u03C7\u00B2", 
+                        `type`="number", 
+                        `format`="zto"),
+                    list(
+                        `name`="df", 
+                        `title`="df", 
+                        `type`="integer"),
+                    list(
+                        `name`="p", 
+                        `title`="p-value", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="nTotal", 
+                        `title`="N", 
+                        `type`="integer"),
+                    list(
+                        `name`="groups", 
+                        `title`="Groups", 
+                        `type`="integer"))))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="itemTable",
+                title="Item Location Differences (Anchored)",
+                rows=0,
+                visible="(testItem)",
+                refs=list(
+                    "easyRasch2jmv",
+                    "easyRasch2",
+                    "glas1995",
+                    "raschbook"),
                 clearWith=list(
                     "vars",
                     "difVar",
-                    "level",
-                    "confLevel")))
+                    "refLevel",
+                    "focalLevel",
+                    "anchor",
+                    "correction",
+                    "seed",
+                    "sortByDIF"),
+                columns=list(
+                    list(
+                        `name`="item", 
+                        `title`="Item", 
+                        `type`="text"),
+                    list(
+                        `name`="dif", 
+                        `title`="DIF (logits)", 
+                        `type`="number", 
+                        `format`="zto"),
+                    list(
+                        `name`="se", 
+                        `title`="SE", 
+                        `type`="number", 
+                        `format`="zto", 
+                        `visible`="(showSE)"),
+                    list(
+                        `name`="lower", 
+                        `title`="Lower", 
+                        `type`="number", 
+                        `format`="zto", 
+                        `superTitle`="95% CI"),
+                    list(
+                        `name`="upper", 
+                        `title`="Upper", 
+                        `type`="number", 
+                        `format`="zto", 
+                        `superTitle`="95% CI"),
+                    list(
+                        `name`="z", 
+                        `title`="z", 
+                        `type`="number", 
+                        `format`="zto", 
+                        `visible`="(showSE)"),
+                    list(
+                        `name`="p", 
+                        `title`="p-value", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="padj", 
+                        `title`="Adj. p-value", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="flagged", 
+                        `title`="Flagged", 
+                        `type`="text"),
+                    list(
+                        `name`="anchorRole", 
+                        `title`="Anchor", 
+                        `type`="text"),
+                    list(
+                        `name`="inclusion", 
+                        `title`="Inclusion", 
+                        `type`="number", 
+                        `format`="zto", 
+                        `visible`="(anchor:forward)"))))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="thresholdTable",
+                title="Threshold Location Differences (Anchored)",
+                rows=0,
+                visible="(testThreshold)",
+                refs=list(
+                    "easyRasch2jmv",
+                    "easyRasch2",
+                    "glas1995"),
+                clearWith=list(
+                    "vars",
+                    "difVar",
+                    "refLevel",
+                    "focalLevel",
+                    "anchor",
+                    "correction",
+                    "seed",
+                    "sortByDIF"),
+                columns=list(
+                    list(
+                        `name`="item", 
+                        `title`="Item", 
+                        `type`="text", 
+                        `combineBelow`=TRUE),
+                    list(
+                        `name`="threshold", 
+                        `title`="Threshold", 
+                        `type`="text"),
+                    list(
+                        `name`="dif", 
+                        `title`="DIF (logits)", 
+                        `type`="number", 
+                        `format`="zto"),
+                    list(
+                        `name`="se", 
+                        `title`="SE", 
+                        `type`="number", 
+                        `format`="zto", 
+                        `visible`="(showSE)"),
+                    list(
+                        `name`="lower", 
+                        `title`="Lower", 
+                        `type`="number", 
+                        `format`="zto", 
+                        `superTitle`="95% CI"),
+                    list(
+                        `name`="upper", 
+                        `title`="Upper", 
+                        `type`="number", 
+                        `format`="zto", 
+                        `superTitle`="95% CI"),
+                    list(
+                        `name`="z", 
+                        `title`="z", 
+                        `type`="number", 
+                        `format`="zto", 
+                        `visible`="(showSE)"),
+                    list(
+                        `name`="p", 
+                        `title`="p-value", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="padj", 
+                        `title`="Adj. p-value", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="flagged", 
+                        `title`="Flagged", 
+                        `type`="text"),
+                    list(
+                        `name`="anchorRole", 
+                        `title`="Anchor", 
+                        `type`="text"),
+                    list(
+                        `name`="inclusion", 
+                        `title`="Inclusion", 
+                        `type`="number", 
+                        `format`="zto", 
+                        `visible`="(anchor:forward)"))))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="spacingTable",
+                title="Threshold Spacing Differences",
+                rows=0,
+                visible="(testSpacing)",
+                refs=list(
+                    "easyRasch2jmv",
+                    "easyRasch2",
+                    "glas1995"),
+                clearWith=list(
+                    "vars",
+                    "difVar",
+                    "refLevel",
+                    "focalLevel",
+                    "correction",
+                    "seed",
+                    "sortByDIF"),
+                columns=list(
+                    list(
+                        `name`="item", 
+                        `title`="Item", 
+                        `type`="text"),
+                    list(
+                        `name`="chisq", 
+                        `title`="\u03C7\u00B2", 
+                        `type`="number", 
+                        `format`="zto"),
+                    list(
+                        `name`="df", 
+                        `title`="df", 
+                        `type`="integer"),
+                    list(
+                        `name`="p", 
+                        `title`="p-value", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="padj", 
+                        `title`="Adj. p-value", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="flagged", 
+                        `title`="Flagged", 
+                        `type`="text"),
+                    list(
+                        `name`="maxSpacingDiff", 
+                        `title`="Largest spacing difference", 
+                        `type`="number", 
+                        `format`="zto"))))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="difCache",
+                title="",
+                visible=FALSE,
+                clearWith=list(
+                    "vars",
+                    "difVar",
+                    "refLevel",
+                    "focalLevel",
+                    "anchor",
+                    "correction",
+                    "seed")))
+            self$add(jmvcore::Image$new(
+                options=options,
+                name="itemPlot",
+                title="Item Location Differences",
+                width=600,
+                height=500,
+                renderFun=".itemPlot",
+                visible="(showDiffPlot && testItem)",
+                clearWith=list(
+                    "vars",
+                    "difVar",
+                    "refLevel",
+                    "focalLevel",
+                    "anchor",
+                    "correction",
+                    "seed")))
+            self$add(jmvcore::Image$new(
+                options=options,
+                name="thresholdPlot",
+                title="Threshold Location Differences",
+                width=600,
+                height=700,
+                renderFun=".thresholdPlot",
+                visible="(showDiffPlot && testThreshold)",
+                clearWith=list(
+                    "vars",
+                    "difVar",
+                    "refLevel",
+                    "focalLevel",
+                    "anchor",
+                    "correction",
+                    "seed")))
+            self$add(jmvcore::Image$new(
+                options=options,
+                name="spacingPlot",
+                title="Threshold Spacing Differences",
+                width=600,
+                height=700,
+                renderFun=".spacingPlot",
+                visible="(showDiffPlot && testSpacing)",
+                clearWith=list(
+                    "vars",
+                    "difVar",
+                    "refLevel",
+                    "focalLevel",
+                    "anchor",
+                    "correction",
+                    "seed")))
+            self$add(jmvcore::Image$new(
+                options=options,
+                name="spacingGroupsPlot",
+                title="Threshold Distances by Group",
+                width=600,
+                height=700,
+                renderFun=".spacingGroupsPlot",
+                visible="(showSpacingGroups && testSpacing)",
+                clearWith=list(
+                    "vars",
+                    "difVar",
+                    "refLevel",
+                    "focalLevel",
+                    "anchor",
+                    "correction",
+                    "seed")))
+            self$add(jmvcore::Image$new(
+                options=options,
+                name="criterionPlot",
+                title="Anchor Point Criterion (Gini Index)",
+                width=600,
+                height=500,
+                renderFun=".criterionPlot",
+                visible="(showCriterion)",
+                refs=list(
+                    "strobl2021"),
+                clearWith=list(
+                    "vars",
+                    "difVar",
+                    "refLevel",
+                    "focalLevel",
+                    "anchor",
+                    "correction",
+                    "seed")))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="tileplot",
@@ -192,7 +587,7 @@ lrdifBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "easyRasch2jmv",
                 name = "lrdif",
-                version = c(1,0,0),
+                version = c(2,0,0),
                 options = options,
                 results = lrdifResults$new(options=options),
                 data = data,
@@ -205,57 +600,89 @@ lrdifBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 weightsSupport = 'auto')
         }))
 
-#' Andersen LR-test DIF
+#' DIF Tests (LR and Anchored)
 #'
-#' Splits a Rasch / Partial Credit model by an external categorical
-#' grouping variable using Andersen's likelihood-ratio test
-#' (eRm::LRtest(), via the easyRasch2 R package) and reports per-group
-#' item locations (or per-group threshold locations) together with
-#' their standard errors, a MaxDiff column (largest between-group
-#' location difference), and an optional per-group locations figure.
-#' Results are identical to easyRasch2::RMdifLR(). A
-#' response-distribution tileplot (easyRasch2::RMplotTile()) is
-#' available for inspecting per-group category counts.
+#' Tests for differential item functioning (DIF) between two groups,
+#' with item parameters estimated by conditional maximum likelihood.
+#' Item locations, threshold locations and threshold spacing are each
+#' tested separately (Wald tests), with a correction for multiple
+#' testing within each table. Comparing an item between groups needs
+#' an anchor, a set of items assumed to be free of DIF that links the
+#' two groups' scales; it is chosen from the data, by the forward
+#' method (a consensus over 100 tie-break orderings) or as the Gini
+#' anchor point. Threshold spacing needs no anchor. Results are
+#' identical to easyRasch2::RMdifAnchor().
 #' 
-#' Items whose largest group difference (MaxDiff) exceeds the chosen
-#' cutoff (in logits) are flagged. The Andersen LR test statistic is
-#' reported below the table.
+#' Andersen's likelihood-ratio test (easyRasch2::RMdifLR()) is
+#' optional. It tests whether the item parameters are equal in all
+#' groups of the DIF variable, needs no anchor, and does not say
+#' which items differ.
+#' 
+#' This analysis replaced "Andersen LR-test DIF" in module 4.0.0.
+#' Saved analyses of that version open here with the item-location
+#' table.
 #' 
 #' @param data .
 #' @param vars .
 #' @param difVar .
-#' @param level .
-#' @param cutoff .
-#' @param sortByMaxDiff .
-#' @param showFigure .
-#' @param confLevel .
+#' @param refLevel .
+#' @param focalLevel .
+#' @param testItem .
+#' @param testThreshold .
+#' @param testSpacing .
+#' @param lrTest .
+#' @param anchor .
+#' @param correction .
+#' @param seed .
+#' @param sortByDIF .
+#' @param showSE .
+#' @param showDiffPlot .
+#' @param showCriterion .
+#' @param showSpacingGroups .
 #' @param showTileplot .
 #' @param tileCutoff .
 #' @param tilePercent .
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$lrtTable} \tab \tab \tab \tab \tab a table \cr
-#'   \code{results$lrtNote} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$lrtPlot} \tab \tab \tab \tab \tab an image \cr
+#'   \code{results$groupNote} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$lrTable} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$itemTable} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$thresholdTable} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$spacingTable} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$difCache} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$itemPlot} \tab \tab \tab \tab \tab an image \cr
+#'   \code{results$thresholdPlot} \tab \tab \tab \tab \tab an image \cr
+#'   \code{results$spacingPlot} \tab \tab \tab \tab \tab an image \cr
+#'   \code{results$spacingGroupsPlot} \tab \tab \tab \tab \tab an image \cr
+#'   \code{results$criterionPlot} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$tileplot} \tab \tab \tab \tab \tab an image \cr
 #' }
 #'
 #' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
 #'
-#' \code{results$lrtTable$asDF}
+#' \code{results$lrTable$asDF}
 #'
-#' \code{as.data.frame(results$lrtTable)}
+#' \code{as.data.frame(results$lrTable)}
 #'
 #' @export
 lrdif <- function(
     data,
     vars,
     difVar,
-    level = "item",
-    cutoff = 0.5,
-    sortByMaxDiff = FALSE,
-    showFigure = FALSE,
-    confLevel = 95,
+    refLevel,
+    focalLevel,
+    testItem = TRUE,
+    testThreshold = FALSE,
+    testSpacing = FALSE,
+    lrTest = FALSE,
+    anchor = "forward",
+    correction = "fwer",
+    seed = 20260113,
+    sortByDIF = FALSE,
+    showSE = FALSE,
+    showDiffPlot = FALSE,
+    showCriterion = FALSE,
+    showSpacingGroups = FALSE,
     showTileplot = FALSE,
     tileCutoff = 10,
     tilePercent = FALSE) {
@@ -276,11 +703,20 @@ lrdif <- function(
     options <- lrdifOptions$new(
         vars = vars,
         difVar = difVar,
-        level = level,
-        cutoff = cutoff,
-        sortByMaxDiff = sortByMaxDiff,
-        showFigure = showFigure,
-        confLevel = confLevel,
+        refLevel = refLevel,
+        focalLevel = focalLevel,
+        testItem = testItem,
+        testThreshold = testThreshold,
+        testSpacing = testSpacing,
+        lrTest = lrTest,
+        anchor = anchor,
+        correction = correction,
+        seed = seed,
+        sortByDIF = sortByDIF,
+        showSE = showSE,
+        showDiffPlot = showDiffPlot,
+        showCriterion = showCriterion,
+        showSpacingGroups = showSpacingGroups,
         showTileplot = showTileplot,
         tileCutoff = tileCutoff,
         tilePercent = tilePercent)

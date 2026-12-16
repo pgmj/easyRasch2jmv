@@ -61,7 +61,8 @@ ciccClass <- R6::R6Class(
           " Observed class-interval averages are drawn separately per ",
           "level of <b>", dif_var, "</b> (",
           paste(levels(dif_vec), collapse = ", "),
-          "); panels are annotated with the partial-gamma DIF statistic."
+          "); panels are annotated with the partial gamma DIF coefficient, an ",
+          "effect size, not a test."
         )
       }
 
@@ -159,7 +160,7 @@ ciccClass <- R6::R6Class(
       # Observed means and their error bars are the point of the figure, so
       # they are drawn larger than the package default, as is all text.
       p <- er2_scale_layers(p, point = 1.55, line = 1.6, text = 1.3)
-      p <- er2_bump_text(p, size = 17)
+      p <- er2_bump_text(p, size = 17, width_px = image$width)
 
       print(p)
       TRUE

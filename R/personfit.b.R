@@ -134,7 +134,8 @@ personfitClass <- R6::R6Class(
           # 287, 287 and 752 KB compressed, over jmvcore's 500 KB warning
           # for one element and all of it written into the saved .omv; built,
           # they are 14, 14 and 12 KB.
-          res$grobs <- lapply(res$plots, er2_plot_grob)
+          res$grobs <- lapply(res$plots, er2_plot_grob,
+                               width_px = self$results$infitPlot$width)
           res$plots <- NULL
           self$results$simCache$setState(list(
             fit = res$fit, grobs = res$grobs, sig = sim_sig, df = df_used
@@ -152,7 +153,7 @@ personfitClass <- R6::R6Class(
                        lz = "p_lz")[stats]
         assessed  <- !is.na(fit[[stat_cols[1]]])
         n_assessed <- sum(assessed)
-        n_flagged  <- sum(fit$flagged, na.rm = TRUE)
+        n_flagged  <- sum(fit$Flagged, na.rm = TRUE)
 
         st <- self$results$summaryTable
         st$setRow(rowKey = "n",       values = list(value = n_assessed))
@@ -197,7 +198,7 @@ personfitClass <- R6::R6Class(
           if (col %in% names(fit)) fit[[col]] else rep(NA_real_, n_used)
         }
         set_output("outputFlagged",
-                   expand(as.integer(fit$flagged), fill = NA_integer_))
+                   expand(as.integer(fit$Flagged), fill = NA_integer_))
         set_output("outputInfit",    expand(get_col("infit_msq")))
         set_output("outputOutfit",   expand(get_col("outfit_msq")))
         set_output("outputLz",       expand(get_col("lz")))

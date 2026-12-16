@@ -1,26 +1,32 @@
 ---
 name: lrdif
-title: Andersen LR-test DIF
+title: DIF Tests (LR and Anchored)
 menuGroup: easyRasch2jmv
 menuSubgroup: DIF
-version: '1.0.0'
+version: '2.0.0'
 jas: '1.2'
 
 description:
     main: |
-        Splits a Rasch / Partial Credit model by an external categorical
-        grouping variable using Andersen's likelihood-ratio test
-        (eRm::LRtest(), via the easyRasch2 R package) and reports per-group
-        item locations (or per-group threshold locations) together with
-        their standard errors, a MaxDiff column (largest between-group
-        location difference), and an optional per-group locations figure.
-        Results are identical to easyRasch2::RMdifLR(). A
-        response-distribution tileplot (easyRasch2::RMplotTile()) is
-        available for inspecting per-group category counts.
+        Tests for differential item functioning (DIF) between two groups,
+        with item parameters estimated by conditional maximum likelihood.
+        Item locations, threshold locations and threshold spacing are each
+        tested separately (Wald tests), with a correction for multiple
+        testing within each table. Comparing an item between groups needs
+        an anchor, a set of items assumed to be free of DIF that links the
+        two groups' scales; it is chosen from the data, by the forward
+        method (a consensus over 100 tie-break orderings) or as the Gini
+        anchor point. Threshold spacing needs no anchor. Results are
+        identical to easyRasch2::RMdifAnchor().
 
-        Items whose largest group difference (MaxDiff) exceeds the chosen
-        cutoff (in logits) are flagged. The Andersen LR test statistic is
-        reported below the table.
+        Andersen's likelihood-ratio test (easyRasch2::RMdifLR()) is
+        optional. It tests whether the item parameters are equal in all
+        groups of the DIF variable, needs no anchor, and does not say
+        which items differ.
+
+        This analysis replaced "Andersen LR-test DIF" in module 4.0.0.
+        Saved analyses of that version open here with the item-location
+        table.
 
 options:
     - name: data
@@ -45,39 +51,89 @@ options:
       permitted:
         - factor
 
-    - name: level
-      title: Level
+    - name: refLevel
+      title: Reference group
+      type: Level
+      variable: (difVar)
+      allowNone: true
+
+    - name: focalLevel
+      title: Focal group
+      type: Level
+      variable: (difVar)
+      allowNone: true
+
+    - name: testItem
+      title: Item locations
+      type: Bool
+      default: true
+
+    - name: testThreshold
+      title: Threshold locations
+      type: Bool
+      default: false
+
+    - name: testSpacing
+      title: Threshold spacing
+      type: Bool
+      default: false
+
+    - name: lrTest
+      title: Global likelihood-ratio test (Andersen)
+      type: Bool
+      default: false
+
+    - name: anchor
+      title: Anchor
       type: List
       options:
-        - title: Item (mean of thresholds)
-          name: item
-        - title: Threshold (one row per threshold)
-          name: threshold
-      default: item
+        - name: forward
+          title: Forward (consensus of 100 orderings)
+        - name: gini
+          title: Gini anchor point
+      default: forward
 
-    - name: cutoff
-      title: Flagging cutoff (logits)
-      type: Number
-      default: 0.5
-      min: 0
-      max: 5
+    - name: correction
+      title: Multiple-comparison correction
+      type: List
+      options:
+        - name: fwer
+          title: Familywise (single-step)
+        - name: holm
+          title: Familywise (Holm)
+        - name: fdr_bh
+          title: FDR (Benjamini-Hochberg)
+      default: fwer
 
-    - name: sortByMaxDiff
-      title: Sorted by MaxDiff (descending)
+    - name: seed
+      title: Random seed
+      type: Integer
+      default: 20260113
+
+    - name: sortByDIF
+      title: Sorted by size of difference (descending)
       type: Bool
       default: false
 
-    - name: showFigure
-      title: Panel figure
+    - name: showSE
+      title: SE and z statistic
       type: Bool
       default: false
 
-    - name: confLevel
-      title: CI level for figure
-      type: Number
-      default: 95
-      min: 50
-      max: 99.9
+    - name: showDiffPlot
+      title: Difference plots
+      type: Bool
+      default: false
+
+    - name: showCriterion
+      title: Gini criterion plot
+      type: Bool
+      default: false
+
+    - name: showSpacingGroups
+      title: Threshold distances by group
+      type: Bool
+      default: false
 
     - name: showTileplot
       title: Response distribution by DIF group

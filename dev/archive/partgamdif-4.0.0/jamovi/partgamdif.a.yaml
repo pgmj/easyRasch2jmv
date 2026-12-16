@@ -22,6 +22,11 @@ description:
         (easyRasch2::RMplotTile()) is available for inspecting per-group
         category counts. Single-core sequential processing is used.
 
+        Partial gamma is an effect size. The test of DIF comes from the
+        simulation: without it, the table shows the coefficients and no
+        item is flagged, since the asymptotic test rejects too often when
+        there is no DIF.
+
         More simulation iterations are generally recommended for
         publication-ready results.
 
@@ -95,7 +100,7 @@ options:
       default: false
 
     - name: showSE
-      title: SE and 95% confidence interval
+      title: SE
       type: Bool
       default: false
 

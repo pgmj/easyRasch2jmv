@@ -165,9 +165,10 @@ personchangeClass <- R6::R6Class(
 
       # --- Who can be tested ------------------------------------------------
       # A respondent needs at least one response at EACH occasion. Rows that
-      # are entirely missing at one occasion are dropped up front: the
-      # bundled easyRasch2 release fails its CML fit on them ("subscript out
-      # of bounds") rather than returning NA.
+      # are entirely missing at one occasion are dropped up front.
+      # RMpersonChange() would return NA for them (EAP included, since
+      # easyRasch2 1.5.0), but dropping them here lets the summary and the
+      # note count them and say why.
       n_total <- nrow(df1)
       has1 <- rowSums(!is.na(df1)) > 0
       has2 <- rowSums(!is.na(df2)) > 0
@@ -209,9 +210,31 @@ personchangeClass <- R6::R6Class(
       # --- Options ----------------------------------------------------------
       null_type <- self$options$nullType
       retest_sd <- if (null_type == "retest") self$options$retestSd else NULL
+      crit_opt  <- self$options$critical
       theta_range <- c(self$options$thetaMin, self$options$thetaMax)
       if (theta_range[1L] >= theta_range[2L])
         stop("Theta lower bound must be less than the upper bound.")
+      if (crit_opt == "conditional" && null_type == "retest") {
+        # The retest SD estimate is still filled: it is what the user needs
+        # to choose between the nulls this message offers. The change plot
+        # has nothing to show.
+        self$results$changePlot$setVisible(FALSE)
+        if (isTRUE(self$options$estimateRetestSd)) {
+          tryCatch(
+            private$.fillRetest(d1, d2, theta_range),
+            error = function(e) {
+              stop(paste("Error in person change analysis:", e$message))
+            })
+        }
+        self$results$changeNote$setContent(paste0(
+          "<p><b>The test conditional on the total tests the measurement ",
+          "null only.</b> The total over both occasions is not sufficient ",
+          "when the location also varies between occasions. Set <i>Null ",
+          "hypothesis</i> to measurement error only, or choose per-",
+          "respondent or pooled critical values.</p>"
+        ))
+        return()
+      }
 
       tryCatch({
         # --- Compute, or reuse the cache -----------------------------------
@@ -220,7 +243,9 @@ personchangeClass <- R6::R6Class(
         # nevertheless reruns .run for. The figure is cached alongside the
         # result because RMpersonChange() offers no output mode returning
         # both, so a cold run costs two enumerations and a warm one none.
-        cond <- isTRUE(self$options$conditionalCrit)
+        # The figure of per-respondent critical values, and the pooled
+        # reference line drawn on it, are only for per-respondent values.
+        cond <- crit_opt == "respondent"
         sig <- list(
           anchor    = self$options$anchor,
           method    = self$options$method,
@@ -228,7 +253,7 @@ personchangeClass <- R6::R6Class(
           retest_sd = retest_sd,
           alpha     = self$options$alpha,
           direction = self$options$direction,
-          cond      = cond,
+          critical  = crit_opt,
           theta     = theta_range,
           ids       = ids
         )
@@ -248,10 +273,12 @@ personchangeClass <- R6::R6Class(
             estimator        = "CML",
             null             = null_type,
             retest_sd        = retest_sd,
-            critical         = "exact",
+            critical         = if (crit_opt == "conditional")
+                                 "conditional" else "exact",
             alpha            = self$options$alpha,
             direction        = self$options$direction,
-            conditional_crit = isTRUE(self$options$conditionalCrit),
+            crit_scope       = if (crit_opt == "pooled")
+                                 "pooled" else "respondent",
             parallel         = FALSE,
             theta_range      = theta_range
           )
@@ -265,12 +292,13 @@ personchangeClass <- R6::R6Class(
           grob <- er2_plot_grob(suppressWarnings(suppressMessages(
             do.call(easyRasch2::RMpersonChange,
                     c(call_args, list(output = "ggplot")))
-          )))
+          )), width_px = self$results$changePlot$width)
           # The reference line on the conditional figure is a third
           # enumeration, so it belongs on the cold path with the other two.
-          # It depends on nothing outside `sig`, and `cond` is in `sig`, so
-          # ticking the conditional figure on misses the cache and computes
-          # it then rather than on every rerun afterwards.
+          # It depends on nothing outside `sig`, and the critical-value
+          # choice is in `sig`, so switching to per-respondent values misses
+          # the cache and computes it then rather than on every rerun
+          # afterwards.
           pooled <- if (cond)
             private$.pooledCrit(d1, d2, ids, theta_range, retest_sd)
           else NA_real_
@@ -284,54 +312,8 @@ personchangeClass <- R6::R6Class(
 
         # --- Summary table --------------------------------------------------
         cls <- as.character(res$change_class)
-        n_inc  <- sum(cls == "increase", na.rm = TRUE)
-        n_dec  <- sum(cls == "decrease", na.rm = TRUE)
-        n_none <- sum(cls == "none detected", na.rm = TRUE)
-        pct <- function(x) paste0(sprintf("%.1f", 100 * x / n_used), "% of ",
-                                  n_used)
-
-        st <- self$results$summaryTable
-        st$setRow(rowKey = "n", values = list(
-          value = n_used,
-          notes = if (n_used < n_total)
-            paste0("of ", n_total, " rows; ", n_total - n_used,
-                   " lacked responses at one or both occasions")
-          else ""
-        ))
-        st$setRow(rowKey = "increase", values = list(
-          value = n_inc, notes = pct(n_inc)))
-        st$setRow(rowKey = "none", values = list(
-          value = n_none, notes = pct(n_none)))
-        st$setRow(rowKey = "decrease", values = list(
-          value = n_dec, notes = pct(n_dec)))
-
-        crit_row <- function(v, label) {
-          finite_v <- v[is.finite(v)]
-          if (length(finite_v) == 0L)
-            return(list(value = NA_real_,
-                        notes = paste0("Not used: ", label, " tail not tested.")))
-          if (cond) {
-            list(value = stats::median(finite_v),
-                 notes = paste0("Median of the per-respondent values, ",
-                                "range ", sprintf("%.2f", min(finite_v)),
-                                " to ", sprintf("%.2f", max(finite_v)),
-                                ". See the figure below."))
-          } else {
-            list(value = finite_v[1L],
-                 notes = "Pooled across respondents.")
-          }
-        }
-        st$setRow(rowKey = "critlo", values = crit_row(res$crit_lower, "lower"))
-        st$setRow(rowKey = "crithi", values = crit_row(res$crit_upper, "upper"))
-
-        st$setNote("null", private$.nullText(null_type, retest_sd))
-        st$setNote("units", paste0(
-          "Change is in logits. The change index is unitless, and is a ",
-          "decision statistic rather than a measure of how much someone ",
-          "changed: it mixes the size of the move with how precisely each ",
-          "of the two positions was pinned down, so respondents must not ",
-          "be ranked by it."
-        ))
+        n_unflaggable <- private$.fillSummary(res, n_used, n_total, crit_opt,
+                                              null_type, retest_sd)
 
         # --- Per-respondent table -------------------------------------------
         if (isTRUE(self$options$showTable)) {
@@ -379,6 +361,13 @@ personchangeClass <- R6::R6Class(
               "One tail is not tested, so its critical value is empty."
             ))
           }
+          if (crit_opt == "conditional") {
+            ct$setNote("conditional", paste0(
+              "Critical values from the test conditional on the total over ",
+              "both occasions. They are empty where the total is too close ",
+              "to either end of its range for any change to be flagged."
+            ))
+          }
         }
 
         # --- Retest SD estimated from these data ----------------------------
@@ -413,45 +402,8 @@ personchangeClass <- R6::R6Class(
         }
 
         # --- Note --------------------------------------------------------
-        drop_clause <- if (n_used < n_total) {
-          paste0(" ", n_total - n_used, " row(s) had no responses at one or ",
-                 "both occasions and could not be tested",
-                 if (n_any > n_used)
-                   paste0(", ", n_any - n_used,
-                          " of them having answered at one occasion only")
-                 else "",
-                 ".")
-        } else ""
-        anchor_clause <- switch(self$options$anchor,
-          stack = paste0(
-            "Item parameters are calibrated on both occasions stacked ",
-            "together, which puts them on one metric by construction and ",
-            "assumes the items behave the same way at both occasions. Test ",
-            "that first with one of the DIF analyses, using occasion as the ",
-            "grouping variable."
-          ),
-          t1 = paste0(
-            "Item parameters are calibrated on occasion 1 only, so ",
-            "occasion 2 is measured on the baseline metric and no ",
-            "follow-up data enters the calibration."
-          ),
-          t2 = paste0(
-            "Item parameters are calibrated on occasion 2 only, the mirror ",
-            "of the baseline-only calibration."
-          )
-        )
-        self$results$changeNote$setContent(paste0(
-          "<p>Change tested for n = ", n_used, " respondents across ", k,
-          " item pairs.", drop_clause, " ", anchor_clause, " ",
-          private$.nullText(null_type, retest_sd),
-          " Critical values are obtained by enumerating the null exactly, ",
-          "so this analysis involves no simulation, no iteration count and ",
-          "no random seed, and repeats identically. ",
-          "A detected change is a necessary condition for real change, not ",
-          "evidence of it. Read <i>change</i> for magnitude, in logits, and ",
-          "the change index only for the decision. Results are identical to ",
-          "easyRasch2::RMpersonChange().</p>"
-        ))
+        private$.fillNote(n_used, n_total, n_any, k, crit_opt, null_type,
+                          retest_sd, n_unflaggable)
 
         # --- Plot state ---------------------------------------------------
         self$results$changePlot$setState(list(ready = TRUE))
@@ -468,6 +420,168 @@ personchangeClass <- R6::R6Class(
       }, error = function(e) {
         stop(paste("Error in person change analysis:", e$message))
       })
+    },
+
+    # ---------------------------------------------------------------------
+    # Summary table: counts by classification, the two critical-value rows
+    # and their footnotes. Returns the number of respondents the
+    # conditional test cannot flag (0 otherwise), which the note reports.
+    # ---------------------------------------------------------------------
+    .fillSummary = function(res, n_used, n_total, crit_opt, null_type,
+                            retest_sd) {
+      cls <- as.character(res$change_class)
+      n_inc  <- sum(cls == "increase", na.rm = TRUE)
+      n_dec  <- sum(cls == "decrease", na.rm = TRUE)
+      n_none <- sum(cls == "none detected", na.rm = TRUE)
+      pct <- function(x) paste0(sprintf("%.1f", 100 * x / n_used), "% of ",
+                                n_used)
+
+      st <- self$results$summaryTable
+      st$setRow(rowKey = "n", values = list(
+        value = n_used,
+        notes = if (n_used < n_total)
+          paste0("of ", n_total, " rows; ", n_total - n_used,
+                 " lacked responses at one or both occasions")
+        else ""
+      ))
+      st$setRow(rowKey = "increase", values = list(
+        value = n_inc, notes = pct(n_inc)))
+      st$setRow(rowKey = "none", values = list(
+        value = n_none, notes = pct(n_none)))
+      st$setRow(rowKey = "decrease", values = list(
+        value = n_dec, notes = pct(n_dec)))
+
+      tested_lo <- self$options$direction != "increase"
+      tested_hi <- self$options$direction != "decrease"
+      crit_row <- function(v, label, tested) {
+        finite_v <- v[is.finite(v)]
+        if (!tested)
+          return(list(value = NA_real_,
+                      notes = paste0("Not used: ", label, " tail not tested.")))
+        if (length(finite_v) == 0L)
+          return(list(value = NA_real_,
+                      notes = "No respondent's total allows a flag."))
+        if (crit_opt == "respondent") {
+          list(value = stats::median(finite_v),
+               notes = paste0("Median of the per-respondent values, ",
+                              "range ", sprintf("%.2f", min(finite_v)),
+                              " to ", sprintf("%.2f", max(finite_v)),
+                              ". See the figure below."))
+        } else if (crit_opt == "conditional") {
+          list(value = stats::median(finite_v),
+               notes = paste0("Median over respondents whose total allows ",
+                              "a flag, range ", sprintf("%.2f", min(finite_v)),
+                              " to ", sprintf("%.2f", max(finite_v)),
+                              ". The bound depends on the total."))
+        } else {
+          list(value = finite_v[1L],
+               notes = "Pooled across respondents.")
+        }
+      }
+      st$setRow(rowKey = "critlo",
+                values = crit_row(res$crit_lower, "lower", tested_lo))
+      st$setRow(rowKey = "crithi",
+                values = crit_row(res$crit_upper, "upper", tested_hi))
+
+      # Under the conditional test a total at or near either end of its
+      # range leaves too few splits to reach alpha. The package marks
+      # those respondents with infinite bounds in every tested tail.
+      n_unflaggable <- 0L
+      if (crit_opt == "conditional") {
+        no_lo <- !tested_lo | !is.finite(res$crit_lower)
+        no_hi <- !tested_hi | !is.finite(res$crit_upper)
+        n_unflaggable <- sum(no_lo & no_hi)
+        if (n_unflaggable > 0L) {
+          st$setNote("unflaggable", paste0(
+            n_unflaggable, " of ", n_used, " respondents could not be ",
+            "flagged: their total over both occasions is at or near ",
+            "either end of its range, which leaves too few possible ",
+            "splits of it between the occasions."
+          ))
+        }
+      }
+
+      st$setNote("null", private$.nullText(null_type, retest_sd))
+      st$setNote("units", paste0(
+        "Change is in logits. The change index is unitless, and is a ",
+        "decision statistic rather than a measure of how much someone ",
+        "changed: it mixes the size of the move with how precisely each ",
+        "of the two positions was pinned down, so respondents must not ",
+        "be ranked by it."
+      ))
+      n_unflaggable
+    },
+
+    # ---------------------------------------------------------------------
+    # The note below the results: who was tested, the calibration, the
+    # null, and the critical values in force.
+    # ---------------------------------------------------------------------
+    .fillNote = function(n_used, n_total, n_any, k, crit_opt, null_type,
+                         retest_sd, n_unflaggable) {
+      drop_clause <- if (n_used < n_total) {
+        paste0(" ", n_total - n_used, " row(s) had no responses at one or ",
+               "both occasions and could not be tested",
+               if (n_any > n_used)
+                 paste0(", ", n_any - n_used,
+                        " of them having answered at one occasion only")
+               else "",
+               ".")
+      } else ""
+      anchor_clause <- switch(self$options$anchor,
+        stack = paste0(
+          "Item parameters are calibrated on both occasions stacked ",
+          "together, which puts them on one metric by construction and ",
+          "assumes the items behave the same way at both occasions. Test ",
+          "that first with one of the DIF analyses, using occasion as the ",
+          "grouping variable."
+        ),
+        t1 = paste0(
+          "Item parameters are calibrated on occasion 1 only, so ",
+          "occasion 2 is measured on the baseline metric and no ",
+          "follow-up data enters the calibration."
+        ),
+        t2 = paste0(
+          "Item parameters are calibrated on occasion 2 only, the mirror ",
+          "of the baseline-only calibration."
+        )
+      )
+      crit_clause <- switch(crit_opt,
+        respondent = paste0(
+          " Critical values are computed for each respondent at their own ",
+          "location, which holds the error rate at alpha at every ",
+          "location. Use them for decisions about individual respondents."
+        ),
+        pooled = paste0(
+          " One pair of critical values is pooled over the sample, which ",
+          "holds the error rate at alpha only on average: above it near ",
+          "the centre of the items and below it toward the ends. Use it ",
+          "for group summaries, such as the proportion of respondents ",
+          "with a flagged change, and analyse groups to be compared ",
+          "together so that the same rule applies to all."
+        ),
+        conditional = paste0(
+          " The test is exact conditional on each respondent's total ",
+          "score over both occasions (Fischer, 2003), with mid-P ",
+          "p-values, and needs no estimate of the respondent's location.",
+          if (n_unflaggable > 0L)
+            paste0(" ", n_unflaggable, " respondent(s) could not be ",
+                   "flagged because their total is too close to either ",
+                   "end of its range.")
+          else ""
+        )
+      )
+      self$results$changeNote$setContent(paste0(
+        "<p>Change tested for n = ", n_used, " respondents across ", k,
+        " item pairs.", drop_clause, " ", anchor_clause, " ",
+        private$.nullText(null_type, retest_sd), crit_clause,
+        " The null is enumerated exactly, ",
+        "so this analysis involves no simulation, no iteration count and ",
+        "no random seed, and repeats identically. ",
+        "A detected change is a necessary condition for real change, not ",
+        "evidence of it. Read <i>change</i> for magnitude, in logits, and ",
+        "the change index only for the decision. Results are identical to ",
+        "easyRasch2::RMpersonChange().</p>"
+      ))
     },
 
     # ---------------------------------------------------------------------
@@ -507,9 +621,9 @@ personchangeClass <- R6::R6Class(
     },
 
     # ---------------------------------------------------------------------
-    # The pooled critical value, for the reference line on the conditional
-    # figure. A second enumeration, run only when the conditional figure is
-    # shown and only for its reference line.
+    # The pooled critical value, for the reference line on the figure of
+    # per-respondent critical values. A second enumeration, run only when
+    # that figure is shown and only for its reference line.
     # ---------------------------------------------------------------------
     .pooledCrit = function(d1, d2, ids, theta_range, retest_sd) {
       out <- try(suppressWarnings(suppressMessages(
@@ -522,7 +636,7 @@ personchangeClass <- R6::R6Class(
           critical         = "exact",
           alpha            = self$options$alpha,
           direction        = self$options$direction,
-          conditional_crit = FALSE,
+          crit_scope       = "pooled",
           parallel         = FALSE,
           theta_range      = theta_range,
           output           = "dataframe"
@@ -739,7 +853,8 @@ personchangeClass <- R6::R6Class(
           x = "Respondent's null location (logits)",
           y = "Critical value for the change index (unitless)",
           colour = NULL, linetype = NULL, shape = NULL,
-          caption = er2_caption(paste0(
+          caption = er2_caption(
+            width = er2_caption_chars(image$width), paste0(
             "Each respondent's own critical value, from enumerating the ",
             "null at their location, the precision-weighted mean of their ",
             "two occasion estimates. Values pull in toward the ends of the ",
@@ -759,8 +874,8 @@ personchangeClass <- R6::R6Class(
               "The bounds part where the occasions differ in items answered. "
             },
             "Rug marks show where respondents sit. Dotted line: the single ",
-            "value that would apply to everyone with per-respondent ",
-            "critical values turned off."
+            "value that would apply to everyone with critical values pooled ",
+            "over the sample."
           ))
         ) +
         ggplot2::theme_minimal(base_size = 15) +

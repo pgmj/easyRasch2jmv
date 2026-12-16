@@ -169,9 +169,7 @@ locdepgammaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     "christensen2013",
                     "johansson2026_cutoffs",
                     "mueller2022",
-                    "kay2025",
-                    "ferreira2024",
-                    "westfallyoung1993"),
+                    "ferreira2024"),
                 clearWith=list(
                     "vars",
                     "nPairs",

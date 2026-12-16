@@ -1,0 +1,177 @@
+---
+name: catfit
+title: Category Fit
+jrs: '1.1'
+
+items:
+    # One row per item. The step p-value columns (one per event X >= k)
+    # depend on the number of response categories, so .init() adds them
+    # from the data.
+    - name: catfitTable
+      title: Category Fit Given the Total Score
+      type: Table
+      rows: (vars)
+      refs: [easyRasch2jmv, easyRasch2, dimitriadis2021, ferreira2024, johansson2026_cutoffs, raschbook]
+      clearWith:
+        - vars
+        - iterations
+        - seed
+        - correction
+      columns:
+        - name: item
+          title: Item
+          type: text
+        - name: pItem
+          title: Item p-value
+          type: number
+          format: zto,pvalue
+        - name: pAdjusted
+          title: Adj. p-value
+          type: number
+          format: zto,pvalue
+        - name: flagged
+          title: Flagged
+          type: text
+
+    - name: catfitNote
+      title: ''
+      type: Html
+      clearWith:
+        - vars
+        - groupVar
+        - iterations
+        - seed
+        - correction
+
+    # Group versions, above the whole-sample plots: with a group variable
+    # they are what the user asked for. Shown only with a group variable,
+    # which .init() checks. They come from permutations of the group labels, not from
+    # the simulation, and have their own cache.
+    - name: calGroupPlot
+      title: Calibration by Group
+      type: Image
+      width: 650
+      height: 600
+      renderFun: .calGroupPlot
+      visible: (plotCalibration)
+      refs: [kreinerchristensen2011]
+      clearWith:
+        - vars
+        - groupVar
+        - seed
+
+    - name: adjGroupPlot
+      title: Adjacent Categories by Group
+      type: Image
+      width: 650
+      height: 600
+      renderFun: .adjGroupPlot
+      visible: (plotAdjacent)
+      refs: [kreinerchristensen2011]
+      clearWith:
+        - vars
+        - groupVar
+        - seed
+
+    - name: resGroupPlot
+      title: Category Residuals by Group
+      type: Image
+      width: 650
+      height: 600
+      renderFun: .resGroupPlot
+      visible: (plotResiduals)
+      refs: [kreinerchristensen2011]
+      clearWith:
+        - vars
+        - groupVar
+        - seed
+        - grouping
+        - classIntervals
+
+    # Plots drawn from the one simulation. Each reads its built grob from
+    # catfitCache, so ticking a plot never reruns the simulation.
+    - name: calPlot
+      title: Calibration of the Cumulative Events
+      type: Image
+      width: 650
+      height: 600
+      renderFun: .calPlot
+      visible: (plotCalibration)
+      clearWith:
+        - vars
+        - iterations
+        - seed
+        - correction
+
+    - name: adjPlot
+      title: Adjacent Categories
+      type: Image
+      width: 650
+      height: 600
+      renderFun: .adjPlot
+      visible: (plotAdjacent)
+      clearWith:
+        - vars
+        - iterations
+        - seed
+        - correction
+
+    - name: restPlot
+      title: Rest Score by Category
+      type: Image
+      width: 650
+      height: 600
+      renderFun: .restPlot
+      visible: (plotRestscore)
+      clearWith:
+        - vars
+        - iterations
+        - seed
+        - correction
+
+    - name: resPlot
+      title: Category Residuals by Total-Score Group
+      type: Image
+      width: 650
+      height: 600
+      renderFun: .resPlot
+      visible: (plotResiduals)
+      refs: [glas1988]
+      clearWith:
+        - vars
+        - iterations
+        - seed
+        - correction
+        - grouping
+        - classIntervals
+
+    # Hidden caches. The simulation is the expensive part and jamovi
+    # reruns .run() on every option change, including the plot tick boxes,
+    # which do not affect it. The signature check makes reuse
+    # self-validating. clearWith is still required: omitted, it defaults to
+    # "*" and the state is discarded on every option change. The fit
+    # object (about 3 MB with its simulations) is not stored, only the
+    # table and the built plots.
+    - name: catfitCache
+      title: ''
+      type: Html
+      visible: false
+      clearWith:
+        - vars
+        - iterations
+        - seed
+        - correction
+        - grouping
+        - classIntervals
+
+    - name: groupCache
+      title: ''
+      type: Html
+      visible: false
+      clearWith:
+        - vars
+        - groupVar
+        - seed
+        - grouping
+        - classIntervals
+...

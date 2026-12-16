@@ -8,7 +8,7 @@ items:
       title: Item-Restscore Correlations
       type: Table
       rows: (vars)
-      refs: [easyRasch2jmv, easyRasch2, kreiner2011, mueller2022, zeileis2026, warm1989, ferreira2024, westfallyoung1993]
+      refs: [easyRasch2jmv, easyRasch2, kreiner2011, mueller2022, zeileis2026, warm1989, ferreira2024, raschbook]
       clearWith:
           - vars
           - computeCutoff

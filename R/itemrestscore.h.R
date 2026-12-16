@@ -123,7 +123,7 @@ itemrestscoreResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "zeileis2026",
                     "warm1989",
                     "ferreira2024",
-                    "westfallyoung1993"),
+                    "raschbook"),
                 clearWith=list(
                     "vars",
                     "computeCutoff",

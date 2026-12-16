@@ -11,7 +11,7 @@ ciccOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             method = "quantile",
             classIntervals = 4,
             ci = TRUE,
-            errorBand = FALSE,
+            errorBand = TRUE,
             confLevel = 95,
             minN = 8, ...) {
 
@@ -60,7 +60,7 @@ ciccOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             private$..errorBand <- jmvcore::OptionBool$new(
                 "errorBand",
                 errorBand,
-                default=FALSE)
+                default=TRUE)
             private$..confLevel <- jmvcore::OptionNumber$new(
                 "confLevel",
                 confLevel,
@@ -123,8 +123,6 @@ ciccResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "easyRasch2jmv",
                     "easyRasch2",
                     "buchardt2023",
-                    "kreiner2011",
-                    "christensen2013",
                     "zeileis2026",
                     "warm1989"),
                 width=700,
@@ -189,7 +187,7 @@ ciccBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' When a DIF variable is supplied, observed averages are drawn
 #' separately per group so group-specific deviations from the common
 #' expected curve can be inspected; panels are annotated with the
-#' partial-gamma DIF statistic.
+#' partial gamma DIF coefficient (an effect size, not a test).
 #' 
 #' @param data .
 #' @param vars .
@@ -214,7 +212,7 @@ cicc <- function(
     method = "quantile",
     classIntervals = 4,
     ci = TRUE,
-    errorBand = FALSE,
+    errorBand = TRUE,
     confLevel = 95,
     minN = 8) {
 

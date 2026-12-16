@@ -5,314 +5,546 @@ lrdifClass <- R6::R6Class(
   private = list(
 
     # ---------------------------------------------------------------------
-    # .run -- everything happens here (columns set up dynamically once
-    # the DIF group structure is known from the data)
+    # .init -- column titles and references that depend only on options
+    # ---------------------------------------------------------------------
+    .init = function() {
+      correction <- self$options$correction
+      anchor_refs <- if (self$options$anchor == "forward") {
+        c("kopf2015a", "kopf2015b")
+      } else {
+        "strobl2021"
+      }
+      correction_ref <- switch(correction,
+        fwer   = "hothorn2008",
+        holm   = "holm1979",
+        fdr_bh = "benjamini1995"
+      )
+      for (nm in c("itemTable", "thresholdTable", "spacingTable")) {
+        table <- self$results[[nm]]
+        table$getColumn("padj")$setTitle(padjusted_title(correction))
+        table$setRefs(c(
+          "easyRasch2jmv", "easyRasch2", "glas1995",
+          if (nm != "spacingTable") anchor_refs,
+          correction_ref
+        ))
+      }
+    },
+
+    # ---------------------------------------------------------------------
+    # .run
     # ---------------------------------------------------------------------
     .run = function() {
-
-      # 1. Return early / explain if requirements not met (the model needs
-      # at least 2 items; no DIF variable selected is the normal initial
-      # state and stays silent)
       vars   <- self$options$vars
       difVar <- self$options$difVar
-      if (is.null(vars) || length(vars) == 0 || is.null(difVar))
+      if (length(vars) == 0L || is.null(difVar))
         return()
-      if (length(vars) < 2) {
-        self$results$lrtNote$setContent(paste0(
-          "<p>This analysis requires at least <b>2 items</b> to fit a ",
-          "Rasch model in each DIF group. Select at least 2 items.</p>"
+      if (length(vars) < 2L) {
+        private$.groupMessage(paste0(
+          "This analysis requires at least <b>2 items</b>. Select at ",
+          "least 2 items."
         ))
         return()
       }
 
-      # 2. Extract data + validate items
+      levels_on <- c(
+        item      = isTRUE(self$options$testItem),
+        threshold = isTRUE(self$options$testThreshold),
+        spacing   = isTRUE(self$options$testSpacing)
+      )
+
+      # 1. Items and the DIF variable. Respondents with missing responses
+      # are kept: the CML fits use the items each person answered.
       data <- self$data
-      # Shared validation: conversion, all-NA / sentinel checks,
-      # response validation, per-item variation, identical-items check
       df <- prepare_item_data(data, vars)
-
-      # 3. DIF variable + joint complete-case handling
-      n_total    <- nrow(df)
-      dif_raw    <- data[[difVar]]
-      dif_factor <- droplevels(as.factor(dif_raw))
-
-      # Drop rows where dif_var is NA, jointly with df
-      na_mask <- is.na(dif_factor)
-      if (any(na_mask)) {
-        df         <- df[!na_mask, , drop = FALSE]
-        dif_factor <- droplevels(dif_factor[!na_mask])
+      dif_all <- droplevels(as.factor(data[[difVar]]))
+      groups_all <- levels(dif_all)
+      if (length(groups_all) < 2L) {
+        private$.groupMessage(paste0(
+          "The DIF variable <b>", difVar, "</b> has fewer than 2 groups ",
+          "with data. DIF tests compare groups, so at least 2 are needed."
+        ))
+        return()
       }
 
-      # Drop rows where any item is NA (eRm::LRtest needs complete cases)
-      complete_mask <- stats::complete.cases(df)
-      df         <- df[complete_mask, , drop = FALSE]
-      dif_factor <- droplevels(dif_factor[complete_mask])
-
-      groups <- levels(dif_factor)
-      if (length(groups) < 2L)
-        stop("DIF variable must have at least 2 distinct non-missing levels after dropping incomplete rows.")
-
-      n_complete <- nrow(df)
-      if (n_complete == 0L)
-        stop("No complete cases remaining after dropping rows with NA in items or DIF variable.")
-
-      # Per-item variation check
-      for (col in names(df)) {
-        if (length(unique(df[[col]])) < 2L)
-          stop(paste0("Item '", col, "' has no variation in responses."))
+      # 2. The two groups of the anchored tests. An unset or stale level
+      # picker falls back to the first group (reference) and the first
+      # other group (focal). Chosen before the data notes, since a
+      # reference equal to the focal group hides the anchored tables.
+      ref <- self$options$refLevel
+      if (is.null(ref) || !nzchar(ref) || !ref %in% groups_all)
+        ref <- groups_all[1L]
+      focal_opt <- self$options$focalLevel
+      same_group <- !is.null(focal_opt) && identical(focal_opt, ref)
+      focal <- if (is.null(focal_opt) || !nzchar(focal_opt) ||
+                     !focal_opt %in% groups_all || same_group) {
+        setdiff(groups_all, ref)[1L]
+      } else {
+        focal_opt
       }
 
-      # Per-group variation check
-      for (g in groups) {
-        sub <- df[dif_factor == g, , drop = FALSE]
-        bad <- vapply(sub, function(x) length(unique(x)) < 2L, logical(1L))
-        if (any(bad)) {
-          bad_items <- names(sub)[bad]
-          stop(paste0(
-            "Group '", g, "' has no variation on item(s): ",
-            paste(bad_items, collapse = ", "),
-            ". Inspect the response distribution per group before running ",
-            "the LR test."
-          ))
+      # Data notes go on the first table that is shown.
+      data_notes <- list(
+        recode    = recode_note(data, vars),
+        duplicate = duplicate_items_note(df)
+      )
+      keep <- !is.na(dif_all)
+      sparse_msg <- sparse_note_grouped(df[keep, , drop = FALSE],
+                                        dif_all[keep])
+      if (!is.null(sparse_msg)) {
+        data_notes$sparse <- paste0(
+          sparse_msg, " Enable 'Response distribution by DIF group' (under ",
+          "Plots) to inspect the counts."
+        )
+      }
+      first_table <- if (any(levels_on) && !same_group) {
+        self$results[[paste0(names(levels_on)[levels_on][1L], "Table")]]
+      } else if (isTRUE(self$options$lrTest)) {
+        self$results$lrTable
+      }
+      if (!is.null(first_table)) {
+        for (nm in names(data_notes)) {
+          if (!is.null(data_notes[[nm]]))
+            first_table$setNote(nm, data_notes[[nm]])
         }
       }
 
-      # Sparse-category warning per DIF group -- the relevant split for
-      # this analysis. Shown even when the tileplot is off, pointing
-      # users to it for visual inspection.
-      sparse_msg <- sparse_note_grouped(df, dif_factor)
-      if (!is.null(sparse_msg)) {
-        self$results$lrtTable$setNote("sparse", paste0(
-          sparse_msg, " Enable 'Response distribution by DIF group' ",
-          "to inspect the counts."
+      # The tile plot shows every group with data, and is drawn even when
+      # a test fails below, since it is where such a failure is inspected.
+      if (isTRUE(self$options$showTileplot)) {
+        self$results$tileplot$setState(list(
+          df  = df[keep, , drop = FALSE],
+          dif = droplevels(dif_all[keep])
         ))
       }
 
-      recode_msg <- recode_note(data, vars)
-      if (!is.null(recode_msg))
-        self$results$lrtTable$setNote("recode", recode_msg)
-
-      dup_msg <- duplicate_items_note(df)
-      if (!is.null(dup_msg))
-        self$results$lrtTable$setNote("duplicate", dup_msg)
-
-      # 4. Read options
-      level         <- self$options$level
-      cutoff_val    <- self$options$cutoff
-      sort_by_max   <- isTRUE(self$options$sortByMaxDiff)
-      show_figure   <- isTRUE(self$options$showFigure)
-      conf_level    <- self$options$confLevel / 100
-
-      # 5. Run analysis via easyRasch2 (eRm::LRtest inside; RMdifLR()
-      # deliberately remains eRm-based upstream as well, so the module and
-      # the R package are identical by construction). Package messages are
-      # suppressed -- the module pre-drops NA rows itself so the notes can
-      # report the counts.
-      tryCatch({
-        # rgl workaround
-        old_rgl <- getOption("rgl.useNULL")
-        options(rgl.useNULL = TRUE)
-        on.exit(options(rgl.useNULL = old_rgl), add = TRUE)
-
-        is_polytomous <- max(as.matrix(df), na.rm = TRUE) > 1L
-
-        table_df <- tryCatch(
-          suppressWarnings(suppressMessages(
-            easyRasch2::RMdifLR(
-              df,
-              dif_var = dif_factor,
-              level   = level,
-              cutoff  = if (cutoff_val > 0) cutoff_val else NULL,
-              output  = "dataframe"
-            )
-          )),
-          error = function(e) {
-            stop(paste0(
-              conditionMessage(e),
-              " This often indicates an empty response category in one ",
-              "subgroup. Inspect the response distribution per group ",
-              "before running the LR test."
+      cache <- NULL
+      if (any(levels_on) || isTRUE(self$options$showCriterion)) {
+        if (same_group) {
+          private$.groupMessage(paste0(
+            "The reference and focal groups are both <b>", ref, "</b>. ",
+            "Choose two different groups for the anchored tests."
+          ))
+          for (nm in c("itemTable", "thresholdTable", "spacingTable"))
+            self$results[[nm]]$setVisible(FALSE)
+        } else {
+          others <- setdiff(groups_all, c(ref, focal))
+          if (length(others) > 0L) {
+            private$.groupMessage(paste0(
+              "The anchored tests compare two groups: <b>", focal,
+              "</b> with <b>", ref, "</b> (reference). Respondents in ",
+              paste0("<b>", others, "</b>", collapse = ", "),
+              " are left out. Choose the groups under the variable lists.",
+              if (isTRUE(self$options$lrTest))
+                " The likelihood-ratio test uses all groups." else ""
             ))
           }
+
+          dif2 <- factor(
+            ifelse(as.character(dif_all) %in% c(ref, focal),
+                   as.character(dif_all), NA_character_),
+            levels = c(ref, focal)
+          )
+          cache <- private$.anchoredResults(df, dif2, ref,
+                                            names(levels_on)[levels_on])
+          n_info <- list(
+            n_missing = sum(is.na(dif_all)),
+            n_other   = sum(as.character(dif_all) %in% others),
+            others    = others
+          )
+          for (lv in names(levels_on)[levels_on]) {
+            private$.fillAnchored(lv, cache$res[[lv]], ref, focal, n_info)
+          }
+          private$.setPlotStates(df, dif2, ref, cache, levels_on)
+        }
+      }
+
+      # 3. Andersen's LR test across all groups.
+      if (isTRUE(self$options$lrTest)) {
+        private$.fillLR(df, dif_all)
+      }
+    },
+
+    # ---------------------------------------------------------------------
+    # Package results for the ticked levels, cached in the hidden difCache
+    # element so that sorting, the SE columns and the plot options do not
+    # refit. A cached entry is used only when the options and data that
+    # the fits depend on are unchanged.
+    # ---------------------------------------------------------------------
+    .anchoredResults = function(df, dif2, ref, levels_needed) {
+      sig <- list(
+        anchor     = self$options$anchor,
+        correction = self$options$correction,
+        seed       = as.integer(self$options$seed),
+        reference  = ref
+      )
+      keys <- list(df = df, dif = dif2)
+      cache <- self$results$difCache$state
+      if (is.null(cache) || !identical(cache$sig, sig) ||
+            !identical(cache$keys, keys)) {
+        cache <- list(sig = sig, keys = keys, res = list())
+      }
+      changed <- FALSE
+      for (lv in levels_needed) {
+        if (is.null(cache$res[[lv]])) {
+          cache$res[[lv]] <- private$.runAnchor(df, dif2, ref, lv)
+          changed <- TRUE
+        }
+      }
+      if (changed) self$results$difCache$setState(cache)
+      cache
+    },
+
+    # One RMdifAnchor() call. Errors are returned, not thrown, so that the
+    # other tables and the tile plot still appear. Package messages are not
+    # shown: the module reports the dropped rows itself, and restates the
+    # note on inclusion close to .5 without the R argument names.
+    .runAnchor = function(df, dif2, ref, level) {
+      tryCatch({
+        out <- quiet_keep_messages(
+          easyRasch2::RMdifAnchor(
+            df,
+            dif_var    = dif2,
+            anchor     = self$options$anchor,
+            level      = level,
+            correction = self$options$correction,
+            reference  = ref,
+            seed       = as.integer(self$options$seed),
+            output     = "list"
+          ),
+          pattern = "^$"
         )
-        lr_summary <- attr(table_df, "lr_test")
-
-        # 6. Sort if requested
-        if (sort_by_max) {
-          table_df <- table_df[order(-table_df$MaxDiff), , drop = FALSE]
-          rownames(table_df) <- NULL
-        }
-
-        # 7. Set up table columns now that the group structure is known.
-        # NOTE: these group columns depend on the levels of difVar, which
-        # cannot be read until the data is loaded -- so they genuinely
-        # cannot be moved to .init() (defensible Level 3 case). This causes
-        # a one-time UI restructure when the analysis first opens: the table
-        # appears blank, then gains its group columns once difVar resolves.
-        # Numeric columns use format = "zto" to match the formatting of
-        # all other tables in the module.
-        table <- self$results$lrtTable
-
-        # When at threshold level, pack repeated Item values into a
-        # single cell across the rows belonging to the same item.
-        table$addColumn(name = "item", title = "Item", type = "text",
-                        combineBelow = (level == "threshold"))
-        if (level == "threshold") {
-          table$addColumn(name = "threshold", title = "Threshold",
-                          type = "text")
-        }
-        for (g in groups) {
-          table$addColumn(
-            name       = private$.locColName(g),
-            title      = g,
-            type       = "number",
-            format     = "zto",
-            superTitle = "Location"
-          )
-        }
-        table$addColumn(name = "loc_overall", title = "All",
-                        type = "number", format = "zto",
-                        superTitle = "Location")
-        table$addColumn(name = "maxDiff", title = "MaxDiff",
-                        type = "number", format = "zto")
-        if (cutoff_val > 0) {
-          table$addColumn(name = "flagged", title = "Flagged", type = "text")
-        }
-        for (g in groups) {
-          table$addColumn(
-            name       = private$.seColName(g),
-            title      = g,
-            type       = "number",
-            format     = "zto",
-            superTitle = "SE"
-          )
-        }
-        table$addColumn(name = "se_overall", title = "All",
-                        type = "number", format = "zto",
-                        superTitle = "SE")
-
-        # 8. Populate rows. Raw numerics so the jamovi frontend applies
-        # the user's "Number format" preferences.
-        for (i in seq_len(nrow(table_df))) {
-          vals <- list(item = as.character(table_df$Item[i]))
-          if (level == "threshold") {
-            vals$threshold <- as.character(table_df$Threshold[i])
-          }
-          for (g in groups) {
-            vals[[private$.locColName(g)]] <- table_df[[g]][i]
-          }
-          vals$loc_overall <- table_df$All[i]
-          vals$maxDiff     <- table_df$MaxDiff[i]
-          if (cutoff_val > 0) {
-            vals$flagged <- if (isTRUE(table_df$Flagged[i]))
-              "beyond cutoff" else ""
-          }
-          for (g in groups) {
-            vals[[private$.seColName(g)]] <- table_df[[paste0("SE_", g)]][i]
-          }
-          vals$se_overall <- table_df$SE_All[i]
-          table$addRow(rowKey = i, values = vals)
-        }
-
-        # Footnotes: MaxDiff definition + flagging rule
-        table$setNote("maxdiff", paste0(
-          "MaxDiff = difference between the highest and lowest group ",
-          "location (the All column is excluded)."
-        ))
-        if (cutoff_val > 0) {
-          table$setNote("flag", paste0(
-            "Flagged 'beyond cutoff' when MaxDiff exceeds ", cutoff_val,
-            " logits."
-          ))
-        }
-
-        # 9. LR test note (p-value rounded to 3 digits)
-        model_name <- if (is_polytomous) "Partial Credit Model" else "Rasch Model"
-        p_round <- round(lr_summary$p_value, 3)
-        p_str   <- if (p_round == 0) "&lt; 0.001" else format(p_round, nsmall = 3)
-        n_excluded <- n_total - n_complete
-        excluded_clause <- if (n_excluded > 0L) {
-          paste0(" (", n_excluded, " of ", n_total, " row(s) excluded ",
-                 "due to missing item responses or a missing DIF value; ",
-                 "eRm::LRtest requires complete cases)")
-        } else ""
-        lr_html <- paste0(
-          "<p><b>Andersen LR test:</b> χ<sup>2</sup> = ",
-          round(lr_summary$LR, 3),
-          ", <i>df</i> = ", lr_summary$df,
-          ", <i>p</i> = ", p_str,
-          ". ", model_name, " split by `", difVar,
-          "` (", length(groups), " groups: ",
-          paste(groups, collapse = ", "), "). n = ", n_complete,
-          " complete cases", excluded_clause,
-          ". Results are identical to easyRasch2::RMdifLR()."
-        )
-        if (cutoff_val > 0) {
-          lr_html <- paste0(
-            lr_html,
-            " Items flagged when MaxDiff &gt; ", cutoff_val, " logits."
-          )
-        }
-        lr_html <- paste0(lr_html, "</p>")
-        self$results$lrtNote$setContent(lr_html)
-
-        # 10. Save state for the figure (drawn by RMdifLR(output =
-        # "ggplot") in the render function)
-        if (show_figure) {
-          self$results$lrtPlot$setState(list(df = df, dif = dif_factor))
-        }
-
-        # 11. Tileplot: per-item × category × DIF-group response counts,
-        # drawn by easyRasch2::RMplotTile() in the render function.
-        if (isTRUE(self$options$showTileplot)) {
-          self$results$tileplot$setState(list(df = df, dif = dif_factor))
-        }
+        list(table = out$value$table, settings = out$value$settings,
+             error = NULL)
       }, error = function(e) {
-        stop(paste("Error in LR-based DIF analysis:", e$message))
+        list(error = conditionMessage(e))
       })
     },
 
     # ---------------------------------------------------------------------
-    # jamovi column names must be syntactically safe; group levels may
-    # contain spaces or other characters.
+    # Fill one anchored table (item, threshold or spacing level)
     # ---------------------------------------------------------------------
-    .locColName = function(g) {
-      paste0("loc_", private$.sanitizeName(g))
+    .fillAnchored = function(level, r, ref, focal, n_info) {
+      table <- self$results[[paste0(level, "Table")]]
+      if (!is.null(r$error)) {
+        table$setError(private$.errorText(r$error))
+        return(invisible(NULL))
+      }
+      tab <- r$table
+      st  <- r$settings
+      if (isTRUE(self$options$sortByDIF)) {
+        key <- if (level == "spacing") -tab$Chisq else -abs(tab$DIF)
+        tab <- tab[order(key, na.last = TRUE), , drop = FALSE]
+      }
+
+      for (i in seq_len(nrow(tab))) {
+        flag <- if (isTRUE(tab$Flagged[i])) "beyond cutoff" else ""
+        vals <- if (level == "spacing") {
+          list(
+            item           = tab$Item[i],
+            chisq          = tab$Chisq[i],
+            df             = tab$df[i],
+            p              = tab$p[i],
+            padj           = tab$padj[i],
+            flagged        = flag,
+            maxSpacingDiff = tab$MaxSpacingDiff[i]
+          )
+        } else {
+          v <- list(
+            item       = tab$Item[i],
+            dif        = tab$DIF[i],
+            se         = tab$SE[i],
+            lower      = tab$lower[i],
+            upper      = tab$upper[i],
+            z          = tab$z[i],
+            p          = tab$p[i],
+            padj       = tab$padj[i],
+            flagged    = flag,
+            anchorRole = if (!isTRUE(tab$Anchor[i])) {
+              ""
+            } else if (is.na(tab$DIF[i])) {
+              "anchor, not tested"
+            } else {
+              "anchor"
+            },
+            inclusion  = if ("Inclusion" %in% names(tab))
+              tab$Inclusion[i] else NA_real_
+          )
+          if (level == "threshold") v$threshold <- tab$Threshold[i]
+          v
+        }
+        table$addRow(rowKey = i, values = vals)
+      }
+
+      # Footnotes
+      if (level == "spacing") {
+        table$setNote("what", paste0(
+          "Joint Wald test per item of the differences in the distances ",
+          "between adjacent thresholds, ", focal, " minus ", ref,
+          " (reference). The distances need no anchor. Items with one ",
+          "threshold have no spacing to test. Largest spacing difference: ",
+          "the largest absolute difference in one distance, in logits."
+        ))
+      } else {
+        table$setNote("what", paste0(
+          "DIF = ", if (level == "threshold") "threshold" else "item",
+          " location in ", focal, " minus ", ref, " (reference), in ",
+          "logits, after the two groups' scales are linked through the ",
+          "anchor items. The anchored tests assume that most items are ",
+          "free of DIF."
+        ))
+        table$setNote("anchor", private$.anchorSentence(st, tab))
+        near <- private$.nearSentence(r$table)
+        if (!is.null(near)) table$setNote("near", near)
+      }
+      table$setNote("flag", paste0(
+        "Flagged 'beyond cutoff' when the adjusted p-value < .05 (",
+        private$.correctionPhrase(level), " over the ",
+        if (level == "threshold") "thresholds" else "items",
+        " in this table).",
+        if (level != "spacing")
+          " The 95% confidence intervals are not corrected." else ""
+      ))
+      table$setNote("n", private$.sampleSentence(st, ref, focal, n_info))
+      invisible(NULL)
     },
-    .seColName = function(g) {
-      paste0("se_", private$.sanitizeName(g))
+
+    .anchorSentence = function(st, tab) {
+      items <- st$Anchor_items
+      if (self$options$anchor == "forward") {
+        paste0(
+          "Anchor: iterative forward method (MTT), the items in the anchor ",
+          "under at least half of ", st$N_seeds, " tie-break orderings: ",
+          items, ". Inclusion = share of the orderings whose anchor ",
+          "contains the item."
+        )
+      } else {
+        untested <- !is.na(st$Untested) &&
+          any(is.na(tab$DIF[tab$Item == st$Untested]))
+        paste0(
+          "Anchor: Gini anchor point, item ", items, ".",
+          if (untested)
+            " Its location fixes the scale, so it is not tested." else ""
+        )
+      }
     },
-    .sanitizeName = function(g) {
-      out <- gsub("[^A-Za-z0-9]", "_", as.character(g))
-      if (!nzchar(out) || grepl("^[0-9]", out)) out <- paste0("g", out)
-      out
+
+    # Same rule as RMdifAnchor()'s message: forward anchor, inclusion
+    # strictly between .4 and .6.
+    .nearSentence = function(tab) {
+      if (!"Inclusion" %in% names(tab)) return(NULL)
+      inc <- tab$Inclusion[!duplicated(tab$Item)]
+      items <- unique(tab$Item)[inc > 0.4 & inc < 0.6]
+      if (length(items) == 0L) return(NULL)
+      one <- length(items) == 1L
+      paste0(
+        "Inclusion is between .4 and .6 for ", paste(items, collapse = ", "),
+        ". ", if (one) "This item is" else "These items are",
+        " in the anchor under about half of the tie-break orderings, so ",
+        "the anchor and some flags can depend on how ties are broken. ",
+        "Compare with the Gini anchor point, or rerun with another random ",
+        "seed."
+      )
+    },
+
+    .correctionPhrase = function(level) {
+      switch(self$options$correction,
+        fwer   = paste0("single-step familywise correction, ",
+                        if (level == "spacing") "min-p" else "max-|z|"),
+        holm   = "Holm familywise correction",
+        fdr_bh = "Benjamini-Hochberg false discovery rate correction"
+      )
+    },
+
+    .sampleSentence = function(st, ref, focal, n_info) {
+      n_ref   <- st[[paste0("n_", ref)]]
+      n_focal <- st[[paste0("n_", focal)]]
+      # N_excluded counts rows outside the two groups as missing groups,
+      # since the module sets them to NA before the call.
+      n_noresp <- st$N_excluded - n_info$n_missing - n_info$n_other
+      left_out <- c(
+        if (n_info$n_missing > 0L)
+          paste0(n_info$n_missing, " with a missing group"),
+        if (n_info$n_other > 0L)
+          paste0(n_info$n_other, " in other groups"),
+        if (n_noresp > 0L)
+          paste0(n_noresp, " without item responses")
+      )
+      paste0(
+        "n = ", st$N, " respondents (", ref, ": ", n_ref, ", ", focal, ": ",
+        n_focal, ").",
+        if (length(left_out) > 0L)
+          paste0(" Left out: ", paste(left_out, collapse = ", "), ".")
+        else "",
+        if (st$N_incomplete > 0L)
+          paste0(" ", st$N_incomplete, " respondents with missing ",
+                 "responses are kept, since CML uses the items they ",
+                 "answered.")
+        else ""
+      )
     },
 
     # ---------------------------------------------------------------------
-    # Per-group locations figure — easyRasch2::RMdifLR(output = "ggplot")
+    # Plot states. A plot gets state only when its level ran without error;
+    # the render functions call RMdifAnchor(output = "ggplot").
     # ---------------------------------------------------------------------
-    .lrtPlot = function(image, ggtheme, theme, ...) {
+    .setPlotStates = function(df, dif2, ref, cache, levels_on) {
+      ok <- function(lv) {
+        !is.null(cache$res[[lv]]) && is.null(cache$res[[lv]]$error)
+      }
+      st <- list(df = df, dif = dif2, ref = ref)
+      n_items <- ncol(df)
+      if (isTRUE(self$options$showDiffPlot)) {
+        if (levels_on[["item"]] && ok("item")) {
+          self$results$itemPlot$setSize(600, max(400, 180 + 35 * n_items))
+          self$results$itemPlot$setState(st)
+        }
+        if (levels_on[["threshold"]] && ok("threshold")) {
+          n_rows <- nrow(cache$res$threshold$table)
+          self$results$thresholdPlot$setSize(
+            600, max(500, 200 + 18 * n_rows))
+          self$results$thresholdPlot$setState(st)
+        }
+        if (levels_on[["spacing"]] && ok("spacing")) {
+          n_rows <- sum(cache$res$spacing$table$df)
+          self$results$spacingPlot$setSize(
+            600, max(500, 200 + 26 * n_rows))
+          self$results$spacingPlot$setState(st)
+        }
+      }
+      if (isTRUE(self$options$showSpacingGroups) && levels_on[["spacing"]] &&
+            ok("spacing")) {
+        n_rows <- sum(cache$res$spacing$table$df)
+        self$results$spacingGroupsPlot$setSize(
+          600, max(550, 200 + 30 * n_rows))
+        self$results$spacingGroupsPlot$setState(st)
+      }
+      if (isTRUE(self$options$showCriterion)) {
+        # The criterion plot shows the item-level anchor search only, so
+        # only a failure at that level blocks it.
+        if (is.null(cache$res$item$error))
+          self$results$criterionPlot$setState(st)
+      }
+    },
+
+    .anchorPlot = function(image, level, plot_type) {
       if (is.null(image$state)) return(FALSE)
-
+      s <- image$state
       p <- suppressWarnings(suppressMessages(
-        easyRasch2::RMdifLR(
-          image$state$df,
-          dif_var = image$state$dif,
-          level   = self$options$level,
-          cutoff  = if (self$options$cutoff > 0) self$options$cutoff else NULL,
-          conf    = self$options$confLevel / 100,
-          output  = "ggplot"
+        easyRasch2::RMdifAnchor(
+          s$df,
+          dif_var    = s$dif,
+          anchor     = self$options$anchor,
+          level      = level,
+          correction = self$options$correction,
+          reference  = s$ref,
+          seed       = as.integer(self$options$seed),
+          output     = "ggplot",
+          plot_type  = plot_type
         )
       ))
-      p <- er2_bump_text(p)
-
-      print(p)
+      print(er2_bump_text(p, width_px = image$width))
       TRUE
     },
 
+    .itemPlot = function(image, ggtheme, theme, ...) {
+      private$.anchorPlot(image, "item", "differences")
+    },
+    .thresholdPlot = function(image, ggtheme, theme, ...) {
+      private$.anchorPlot(image, "threshold", "differences")
+    },
+    .spacingPlot = function(image, ggtheme, theme, ...) {
+      private$.anchorPlot(image, "spacing", "differences")
+    },
+    .spacingGroupsPlot = function(image, ggtheme, theme, ...) {
+      private$.anchorPlot(image, "spacing", "groups")
+    },
+    .criterionPlot = function(image, ggtheme, theme, ...) {
+      private$.anchorPlot(image, "item", "criterion")
+    },
+
     # ---------------------------------------------------------------------
-    # Faceted tileplot of item × category response counts by DIF group,
-    # drawn by easyRasch2::RMplotTile().
+    # Andersen's LR test over all groups of the DIF variable
+    # ---------------------------------------------------------------------
+    .fillLR = function(df, dif_all) {
+      table <- self$results$lrTable
+      res <- tryCatch(
+        quiet_keep_messages(
+          easyRasch2::RMdifLR(df, dif_var = dif_all, output = "dataframe"),
+          pattern = "^$"
+        )$value,
+        error = function(e) e
+      )
+      if (inherits(res, "error")) {
+        table$setError(private$.errorText(conditionMessage(res)))
+        return(invisible(NULL))
+      }
+      table$setRow(rowNo = 1, values = list(
+        chisq  = res$Chisq,
+        df     = res$df,
+        p      = res$p,
+        nTotal = res$N,
+        groups = res$Groups
+      ))
+      # Group names from the result, not from dif_all: RMdifLR() drops
+      # respondents without item responses and then any group left empty.
+      groups <- sub("^n_", "", grep("^n_", names(res), value = TRUE))
+      n_g <- vapply(groups, function(g) as.numeric(res[[paste0("n_", g)]]),
+                    numeric(1L))
+      n_missing <- sum(is.na(dif_all))
+      n_noresp  <- res$N_excluded - n_missing
+      table$setNote("what", paste0(
+        "Tests whether the item parameters are the same in all groups, ",
+        "apart from a shift common to all items, so it needs no anchor. ",
+        "It does not say which items differ. A non-significant result ",
+        "does not show that there is no DIF, and in large samples the ",
+        "test rejects for DIF of any size."
+      ))
+      table$setNote("n", paste0(
+        if (res$Model == "PCM") "Partial credit model" else "Rasch model",
+        ", CML. Groups: ",
+        paste0(groups, " (n = ", n_g, ")", collapse = ", "), ".",
+        if (n_missing > 0L)
+          paste0(" Left out: ", n_missing, " with a missing group",
+                 if (n_noresp > 0L)
+                   paste0(", ", n_noresp, " without item responses")
+                 else "", ".")
+        else if (n_noresp > 0L)
+          paste0(" Left out: ", n_noresp, " without item responses.")
+        else "",
+        if (res$N_incomplete > 0L)
+          paste0(" ", res$N_incomplete, " respondents with missing ",
+                 "responses are kept.")
+        else ""
+      ))
+      invisible(NULL)
+    },
+
+    # Package errors name R functions and arguments. Restate those parts
+    # in terms of this analysis, and point to the tile plot when the
+    # problem is in the response counts.
+    .errorText = function(msg) {
+      msg <- gsub("RMplotTile(data, group = dif_var) shows the counts.", "",
+                  msg, fixed = TRUE)
+      msg <- gsub("inspect the counts with RMplotTile(data, group = dif_var)",
+                  "inspect the counts", msg, fixed = TRUE)
+      msg <- gsub("Use level = \"item\".", "Use the item-location test.",
+                  msg, fixed = TRUE)
+      msg <- trimws(gsub("\\s+", " ", msg))
+      if (grepl("categor|CML estimation failed|sparse", msg)) {
+        msg <- paste0(
+          msg, " Enable 'Response distribution by DIF group' (under ",
+          "Plots) to inspect the response counts per group."
+        )
+      }
+      msg
+    },
+
+    .groupMessage = function(html) {
+      self$results$groupNote$setContent(paste0("<p>", html, "</p>"))
+    },
+
+    # ---------------------------------------------------------------------
+    # Response distribution by DIF group, drawn by easyRasch2::RMplotTile()
     # ---------------------------------------------------------------------
     .tileplot = function(image, ggtheme, theme, ...) {
       if (is.null(image$state)) return(FALSE)
@@ -325,7 +557,7 @@ lrdifClass <- R6::R6Class(
           percent = isTRUE(self$options$tilePercent)
         )
       ))
-      p <- er2_bump_text(p)
+      p <- er2_bump_text(p, width_px = image$width)
 
       print(p)
       TRUE

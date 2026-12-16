@@ -1,21 +1,21 @@
 ---
 name: easyRasch2jmv
 title: easyRasch2 for Jamovi
-version: 3.3.1
+version: 4.0.0
 jms: '1.0'
 authors:
   - Magnus Johansson
 maintainer: Magnus Johansson <pgmj@pm.me>
-date: '2026-10-12'
+date: '2026-12-15'
 type: R
 description: >
   Provides Rasch analysis functions for jamovi. All analyses delegate their
   computations to the easyRasch2 R package (conditional maximum likelihood
   estimation via psychotools with Warm's weighted likelihood person estimates;
-  iarm for conditional infit and the asymptotic item-restscore and partial-gamma
-  tests; eRm for Andersen's LR test; lavaan for the CFA checks), so results are
-  numerically identical to easyRasch2 with the same seeds and iterations. Built
-  against easyRasch2 1.4.0.
+  iarm for conditional infit, the asymptotic item-restscore test and the partial
+  gamma coefficients; lavaan for the CFA checks), so results are numerically
+  identical to easyRasch2 with the same seeds and iterations. Built against
+  easyRasch2 1.5.0.
 analyses:
   - title: Conditional Item Infit
     name: iteminfit
@@ -37,6 +37,26 @@ analyses:
       RMitemInfitPlot() with the same seed and iterations. Single-core
       sequential processing is used.
     menuSubgroup: Item fit
+  - title: Category Fit
+    name: catfit
+    ns: easyRasch2jmv
+    menuGroup: easyRasch2jmv
+    menuTitle: Category Fit
+    category: analyses
+    description: |-
+      Tests, for each item, whether its response categories work as the
+      partial credit model predicts given the respondent's total score,
+      using the easyRasch2 R package (RMitemCatFit()). The model's
+      probability of a response in category k or higher, given the total
+      score, depends on the item parameters alone, so no person
+      locations are estimated. The test detects categories that
+      respondents do not distinguish, categories used in the wrong
+      order, and steps that separate respondents more or less than the
+      scoring assumes, also when the threshold estimates are ordered.
+      Results match easyRasch2::RMitemCatFit() and RMitemCatFitPlot()
+      with the same seed and iterations. Single-core sequential
+      processing is used.
+    menuSubgroup: Item fit
   - title: Item-Restscore Correlations
     name: itemrestscore
     ns: easyRasch2jmv
@@ -57,28 +77,6 @@ analyses:
       p-values from easyRasch2::RMitemRestscoreCutoff(). Results match
       easyRasch2::RMitemRestscore().
     menuSubgroup: Item fit
-  - title: Bootstrap Item-Restscore
-    name: bootrestscore
-    ns: easyRasch2jmv
-    menuGroup: easyRasch2jmv
-    menuTitle: Bootstrap Item-Restscore
-    category: analyses
-    description: |
-      Non-parametric bootstrap of item-restscore fit via the easyRasch2 R
-      package (RMitemRestscoreBoot). For each iteration a sample of size
-      `samplesize` is drawn from the data with replacement, the Rasch /
-      Partial Credit model is refitted by conditional maximum likelihood
-      (psychotools::pcmodel), and items are classified as overfit,
-      underfit, or no misfit based on the BH-adjusted p-value (< .05) from
-      iarm::item_restscore() and the sign of (observed - expected). Each
-      iteration uses that asymptotic test, so the results inherit its
-      miscalibration at the bootstrap sample size, and the percentages are
-      flag rates at that size rather than probabilities of misfit. For a
-      test of item fit, use Item-Restscore Correlations with
-      simulation-based cutoffs. The bootstrap is numerically identical
-      to easyRasch2::RMitemRestscoreBoot() with the same seed and
-      iterations. Single-core sequential processing is used.
-    menuSubgroup: Item fit
   - title: Conditional Item Infit (Multiple Imputation)
     name: iteminfitmi
     ns: easyRasch2jmv
@@ -87,12 +85,13 @@ analyses:
     menuTitle: Conditional Item Infit (Multiple Imputation)
     description: |-
       Computes pooled conditional infit MSQ statistics for items with missing
-      responses. Internally runs mice::mice() to generate `m` imputed
-      datasets, then delegates the per-imputation model fitting (conditional
-      maximum likelihood via psychotools, with WLE person estimates),
-      conditional infit computation (iarm::out_infit()), and Rubin's-rules
-      pooling to easyRasch2::RMitemInfitMI(). Results match RMitemInfitMI()
-      and RMitemInfitCutoffMI() run on the same imputed datasets and seed.
+      responses. Internally runs mice::mice() on the items to generate `m`
+      imputed datasets, then delegates the per-imputation model fitting
+      (conditional maximum likelihood via psychotools, with WLE person
+      estimates), conditional infit computation (iarm::out_infit()), and
+      Rubin's-rules pooling to easyRasch2::RMitemInfitMI(). Results match
+      RMitemInfitMI() and RMitemInfitCutoffMI() run on the same imputed
+      datasets and seed.
     menuSubgroup: Item fit
   - title: Item Characteristic Curves (CICC)
     name: cicc
@@ -203,22 +202,54 @@ analyses:
       RMlocdepQ3Cutoff(), and RMlocdepQ3Plot() with the same seed and
       iterations. Single-core sequential processing is used.
     menuSubgroup: Local dependence
-  - title: Andersen LR-test DIF
+  - title: DIF Tests (LR and Anchored)
     name: lrdif
     ns: easyRasch2jmv
     menuGroup: easyRasch2jmv
-    menuTitle: Andersen LR-test DIF
+    menuTitle: DIF Tests (LR and Anchored)
     category: analyses
     description: |-
-      Splits a Rasch / Partial Credit model by an external categorical
-      grouping variable using Andersen's likelihood-ratio test
-      (eRm::LRtest(), via the easyRasch2 R package) and reports per-group
-      item locations (or per-group threshold locations) together with
-      their standard errors, a MaxDiff column (largest between-group
-      location difference), and an optional per-group locations figure.
-      Results are identical to easyRasch2::RMdifLR(). A
-      response-distribution tileplot (easyRasch2::RMplotTile()) is
-      available for inspecting per-group category counts.
+      Tests for differential item functioning (DIF) between two groups,
+      with item parameters estimated by conditional maximum likelihood.
+      Item locations, threshold locations and threshold spacing are each
+      tested separately (Wald tests), with a correction for multiple
+      testing within each table. Comparing an item between groups needs
+      an anchor, a set of items assumed to be free of DIF that links the
+      two groups' scales; it is chosen from the data, by the forward
+      method (a consensus over 100 tie-break orderings) or as the Gini
+      anchor point. Threshold spacing needs no anchor. Results are
+      identical to easyRasch2::RMdifAnchor().
+    menuSubgroup: DIF
+  - title: DIF Impact
+    name: difimpact
+    ns: easyRasch2jmv
+    menuGroup: easyRasch2jmv
+    menuTitle: DIF Impact
+    category: analyses
+    description: |
+      The practical size of DIF in given items, usually those flagged by
+      DIF Tests. A DIF test that is significant says that DIF exists, not
+      that it matters. This analysis compares two ways of
+      scoring: keep, where everyone is scored with one set of item
+      parameters, and split, where the DIF items get a uniform shift in
+      the focal group and the other items link the groups (both fitted by
+      conditional maximum likelihood).
+      The impact is the bias in the group difference from keeping the
+      items, for the raw sum score and the mean WLE (Warm, 1989), in the
+      estimator's units, as a percentage of the group difference, as a
+      standardised mean difference, and in units of the SE of the group
+      difference. Optional tables give the impact of each item, the local
+      bias (how far a person is shifted at the same latent value), the
+      classification rates at a cut, and a projection to a target
+      population with other group sizes. With a compare variable, the
+      DIF is still estimated between the DIF groups, but the impact
+      refers to the difference between two other groups, for example two
+      clinics when the DIF is by gender.
+      Intervals come from per-person influence values and the delta
+      method, and covered close to 95% in simulations. No cutoff or
+      verdict is given: the size of the impact is what to judge.
+      Respondents with missing responses are left out. Results are
+      identical to easyRasch2::RMdifImpact().
     menuSubgroup: DIF
   - title: Tree-Based DIF
     name: diftree
@@ -236,27 +267,6 @@ analyses:
       can be examined at once, continuous covariates (e.g. age) are
       handled natively (the algorithm finds the optimal cutpoint), and
       interactions emerge as nested splits.
-    menuSubgroup: DIF
-  - title: Partial Gamma DIF
-    name: partgamdif
-    ns: easyRasch2jmv
-    menuGroup: easyRasch2jmv
-    menuTitle: Partial Gamma DIF
-    category: analyses
-    description: |-
-      Computes partial gamma coefficients for Differential Item
-      Functioning (DIF) via the easyRasch2 R package
-      (iarm::partgam_DIF()): the association between each item and the
-      DIF variable, controlling for the total score. Optionally
-      determines simulation-based expected ranges and bootstrap p-values
-      with a multiple-comparison correction. Each simulated dataset keeps
-      every respondent's group and total score and redraws their
-      response pattern from the fitted Rasch model given that score, so
-      it contains no DIF. Results are identical to
-      easyRasch2::RMdifGamma() and RMdifGammaCutoff() with the same seed
-      and iterations. A response-distribution tileplot
-      (easyRasch2::RMplotTile()) is available for inspecting per-group
-      category counts. Single-core sequential processing is used.
     menuSubgroup: DIF
   - title: Item Probability Curves
     name: iccplot
@@ -365,13 +375,15 @@ analyses:
 datasets:
   - name: pcmdat2
     path: eRm_pcmdat2.csv
-    description: Polytomous dataset from eRm
+    description: Polytomous example dataset (50 persons, 5 items scored 0-3)
   - name: raschdat3
     path: eRm_raschdat3.csv
-    description: Dichotomous dataset from eRm
+    description: Dichotomous example dataset (50 persons, 8 items)
   - name: pcmdat2dif
     path: eRm_pcmdat2dif.csv
-    description: Polytomous dataset from eRm with added DIF variable
+    description: >-
+      The eRm dataset pcmdat2 (300 persons, 4 items scored 0-2) with an added
+      DIF variable
 usesNative: false
 minApp: 1.0.8
 

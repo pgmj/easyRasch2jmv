@@ -3,6 +3,13 @@ iteminfitmiClass <- R6::R6Class(
   "iteminfitmiClass",
   inherit = iteminfitmiBase,
   private = list(
+    .init = function() {
+      # The adjusted-p column names its correction method, as in the
+      # Conditional Item Infit analysis.
+      self$results$infitTable$getColumn("pAdjusted")$setTitle(
+        padjusted_title(self$options$correction)
+      )
+    },
 
     # ---------------------------------------------------------------------
     # .run
@@ -28,15 +35,10 @@ iteminfitmiClass <- R6::R6Class(
       # 2. Required packages
       if (!requireNamespace("mice", quietly = TRUE))
         stop("Package 'mice' is required. Install it with: install.packages(\"mice\")")
-      if (!requireNamespace("iarm", quietly = TRUE))
-        stop("Package 'iarm' is required. Install it with: install.packages(\"iarm\")")
 
       # 3. Extract item data and convert to numeric
-      data      <- self$data
-      vars      <- self$options$vars
-      aux_vars  <- self$options$auxVars
-      if (is.null(aux_vars)) aux_vars <- character(0)
-      aux_vars  <- setdiff(aux_vars, vars)
+      data <- self$data
+      vars <- self$options$vars
 
       # Shared validation: conversion, all-NA / sentinel checks,
       # response validation, per-item variation, identical-items check
@@ -69,24 +71,23 @@ iteminfitmiClass <- R6::R6Class(
       m              <- self$options$m
       maxit          <- self$options$maxit
       seed           <- self$options$seed
-      sort_by_infit  <- self$options$sortByInfit
       compute_cutoff <- isTRUE(self$options$computeCutoff)
       hdci_width     <- self$options$hdciWidth / 100
       sim_iterations <- self$options$iterations
+      correction     <- self$options$correction
       item_names     <- names(df_items)
 
-      if (compute_cutoff && !requireNamespace("ggdist", quietly = TRUE)) {
-        stop("Package 'ggdist' is required for HDCI cutoffs. Install with: install.packages(\"ggdist\")")
-      }
-
-      # 6. Build mice input (items + aux vars)
+      # 6. mice input: the items only. From easyRasch2 1.5.0 the
+      # simulation repeats the imputation with the settings stored in the
+      # mids object, so the mids must come from mice() itself. Auxiliary
+      # variables were removed in module 4.0.0 for that reason: the
+      # package re-imputes simulated item data, which has no auxiliary
+      # columns to predict from.
       mi_input <- df_items
-      if (length(aux_vars) > 0L) {
-        df_aux <- data[, aux_vars, drop = FALSE]
-        mi_input <- cbind(mi_input, df_aux)
-      }
 
-      # For polr, items must be ordered factors with the observed integer levels
+      # For polr, items must be ordered factors with the observed integer
+      # levels. easyRasch2 converts imputed factors back to the integer
+      # scores before fitting.
       if (method_choice == "polr") {
         for (col in item_names) {
           lvls <- sort(unique(stats::na.omit(mi_input[[col]])))
@@ -95,121 +96,85 @@ iteminfitmiClass <- R6::R6Class(
                                     ordered = TRUE)
         }
       }
+      methods_vec <- stats::setNames(rep(method_choice, length(item_names)),
+                                     item_names)
 
-      # 7. Per-column method vector
-      methods_vec <- character(ncol(mi_input))
-      names(methods_vec) <- names(mi_input)
-      methods_vec[item_names] <- method_choice
-      if (length(aux_vars) > 0L) {
-        methods_vec[aux_vars] <- ""
-      }
-
-      # The imputation + pooling + cutoff-simulation pipeline below is the
-      # expensive part, and jamovi reruns .run on every option change --
-      # including the sort toggle, which does not affect any of it. The
-      # hidden simCache element carries the pipeline outputs; jamovi
-      # clears its state exactly when a pipeline-relevant option changes
-      # (its clearWith list), and the signature + input-data check makes
-      # reuse self-validating rather than relying on clearWith alone.
-      sim_sig <- list(
-        method         = method_choice,
-        m              = m,
-        maxit          = maxit,
-        seed           = as.integer(seed),
-        compute_cutoff = compute_cutoff,
-        hdci_width     = hdci_width,
-        sim_iterations = sim_iterations
-      )
-      cached <- self$results$simCache$state
-      use_cache <- !is.null(cached) && !is.null(cached$results) &&
-        identical(cached$sig, sim_sig) &&
-        identical(cached$mi_input, mi_input)
-
+      # 7. Run mice with retry-on-failure logic. Not cached: one mice()
+      # call takes well under a second and is deterministic given the
+      # seed, and a mids object can exceed jamovi's state size limit.
       retry_note <- NULL
-      mids_object <- NULL
-      if (use_cache) {
-        retry_note <- cached$retry_note
-      } else {
-        # 8. Run mice with retry-on-failure logic
-        attempt <- private$.runMice(mi_input, methods_vec, m, maxit, seed)
+      attempt <- private$.runMice(mi_input, methods_vec, m, maxit, seed)
 
-        if (!attempt$ok && method_choice == "polr") {
-          retry_maxit <- min(maxit * 2L, 100L)
-          attempt <- private$.runMice(mi_input, methods_vec, m, retry_maxit, seed)
-          if (attempt$ok) {
-            retry_note <- paste0(
-              "Initial imputation with maxit=", maxit, " failed to fully ",
-              "impute the data. Succeeded after retrying with maxit=",
-              retry_maxit, ". Consider increasing the iterations setting."
-            )
-          }
-        }
-
-        if (!attempt$ok) {
-          msg <- paste0(
-            "Imputation with method '", method_choice, "' failed",
-            if (method_choice == "polr") " even after doubling maxit" else "",
-            ". ",
-            if (!is.null(attempt$message))
-              paste0("Reason: ", attempt$message, ". ") else "",
-            if (method_choice == "polr") {
-              paste0("Try selecting method 'pmm' (recommended for difficult ",
-                     "data) or 'cart'. Alternatively, check that all items ",
-                     "have responses in all categories.")
-            } else if (method_choice == "cart") {
-              "Try selecting method 'pmm' or 'polr', or increase the iterations."
-            } else {
-              "Try increasing the iterations or selecting a different method."
-            }
+      if (!attempt$ok && method_choice == "polr") {
+        retry_maxit <- min(maxit * 2L, 100L)
+        attempt <- private$.runMice(mi_input, methods_vec, m, retry_maxit, seed)
+        if (attempt$ok) {
+          # The mids records retry_maxit, so the simulation repeats the
+          # imputation that was actually analysed.
+          retry_note <- paste0(
+            "Initial imputation with maxit=", maxit, " failed to fully ",
+            "impute the data. Succeeded after retrying with maxit=",
+            retry_maxit, ", which the simulation also uses. Consider ",
+            "increasing the iterations setting."
           )
-          stop(msg)
         }
-
-        mids_object <- attempt$imp
       }
 
-      # 9. Pooled infit via easyRasch2. The imputation layer above (mice
-      # with optional auxiliary variables) stays in the module -- the R
-      # package takes a ready-made mids object instead of running mice
-      # itself -- but the mids handed over must contain the item columns
-      # only, so the auxiliary variables are stripped by round-tripping
-      # through mice's long format. Results are numerically identical to
-      # easyRasch2::RMitemInfitMI() / RMitemInfitCutoffMI() on the same
+      if (!attempt$ok) {
+        msg <- paste0(
+          "Imputation with method '", method_choice, "' failed",
+          if (method_choice == "polr") " even after doubling maxit" else "",
+          ". ",
+          if (!is.null(attempt$message))
+            paste0("Reason: ", attempt$message, ". ") else "",
+          if (method_choice == "polr") {
+            paste0("Try selecting method 'pmm' (recommended for difficult ",
+                   "data) or 'cart'. Alternatively, check that all items ",
+                   "have responses in all categories.")
+          } else if (method_choice == "cart") {
+            "Try selecting method 'pmm' or 'polr', or increase the iterations."
+          } else {
+            "Try increasing the iterations or selecting a different method."
+          }
+        )
+        stop(msg)
+      }
+      mids_object <- attempt$imp
+
+      # 8. Pooled infit via easyRasch2. Results are numerically identical
+      # to easyRasch2::RMitemInfitMI() / RMitemInfitCutoffMI() on the same
       # mids object and seed.
       tryCatch({
         old_rgl <- getOption("rgl.useNULL")
         options(rgl.useNULL = TRUE)
         on.exit(options(rgl.useNULL = old_rgl), add = TRUE)
 
-        n_complete_first <- nrow(df_items)
+        n_rows <- nrow(df_items)
 
-        if (use_cache) {
-          results      <- cached$results
-          cutoff_res   <- cached$cutoff_res
-          pooled_msq   <- cached$pooled_msq
-          n_failed     <- cached$n_failed
-          sim_fail_msg <- cached$sim_fail_msg
-        } else {
-
-        long_completed <- mice::complete(mids_object, action = "long",
-                                         include = TRUE)
-        mids_items <- mice::as.mids(
-          long_completed[, c(".imp", ".id", item_names), drop = FALSE]
+        # 9. Optional simulation-based cutoffs. Each iteration simulates a
+        # dataset under the fitted model from one completed dataset,
+        # deletes the cells missing in the real data, imputes it again
+        # with the same mice settings and pools, so the expected range and
+        # p-values include the imputation. This is the expensive step
+        # (minutes), so it is cached in the plot state and validated on
+        # the signature and the item data (run_cutoff_simulation()):
+        # changing pValues, correction or the sort order does not rerun
+        # it. mice() above and RMitemInfitMI() below rerun every time.
+        sim_sig <- list(
+          method     = method_choice,
+          m          = m,
+          maxit      = maxit,
+          seed       = as.integer(seed),
+          iterations = sim_iterations,
+          hdci_width = hdci_width
         )
-
-        # 10. Optional: simulation-based cutoffs across imputations.
-        # RMitemInfitCutoffMI() distributes the iterations over the imputed
-        # datasets and stacks the simulated distributions, so the HDCI
-        # bounds reflect both sampling and imputation uncertainty. If the
-        # simulation cannot deliver reliable cutoffs, degrade gracefully:
-        # pooled estimates are shown without the expected range, and a
-        # notice (sim_failure_notice()) says why.
-        # The whole imputation result is cached further up, so the
-        # simulation itself goes uncached here.
         sim <- run_cutoff_simulation(
           compute   = compute_cutoff,
+          cached    = self$results$infitPlot$state,
+          sig       = sim_sig,
+          keys      = list(df = df_items),
           simulate  = function() easyRasch2::RMitemInfitCutoffMI(
-            mids_items,
+            mids_object,
             iterations = sim_iterations,
             parallel   = FALSE,
             seed       = as.integer(seed),
@@ -221,58 +186,57 @@ iteminfitmiClass <- R6::R6Class(
         cutoff_res   <- sim$cutoff_res
         sim_fail_msg <- sim$fail_msg
 
+        # The pValues option can hold a stale TRUE while greyed out
+        # (jamovi disables but does not reset nested options), hence the
+        # explicit computeCutoff gate, as in Conditional Item Infit.
+        use_pvalues <- compute_cutoff && isTRUE(self$options$pValues) &&
+          !is.null(cutoff_res)
+
         # Visibility follows what was computed, not the options: if the
         # simulation failed, the simulation columns would otherwise show
         # empty (see set_columns_visible()).
         sim_ok <- !is.null(cutoff_res)
         set_columns_visible(self$results$infitTable,
                             c("infitLow", "infitHigh", "misfit"), sim_ok)
+        set_columns_visible(self$results$infitTable,
+                            c("pValue", "pAdjusted"), use_pvalues)
         set_elements_visible(list(self$results$infitPlot), sim_ok)
 
-        # Per-imputation CML fits + Rubin pooling. Failed imputations are
-        # tolerated upstream (one warning per failure, at least 2 successes
-        # required); the per-imputation warnings are counted here so the
-        # note below can report them, matching the previous module
-        # behaviour. Values are as reported by RMitemInfitMI(): pooled
-        # infit and SE to 3 decimals, Rel. location to 2.
+        # 10. Per-imputation CML fits + Rubin pooling. Failed imputations
+        # are tolerated upstream (at least 2 successes required). Two kinds
+        # of warning are kept for the notes: one per imputation whose model
+        # could not be fitted, and one naming the items whose response
+        # category was missing in some imputations (those imputations are
+        # skipped). The rest, including the low-iteration notice that the
+        # module restates itself, are muffled.
         n_failed <- 0L
+        cat_note <- NULL
         results <- withCallingHandlers(
           suppressMessages(
-            easyRasch2::RMitemInfitMI(mids_items, cutoff = cutoff_res,
-                                      output = "dataframe")
+            easyRasch2::RMitemInfitMI(mids_object, cutoff = cutoff_res,
+                                      p_value    = use_pvalues,
+                                      correction = correction,
+                                      output     = "dataframe")
           ),
           warning = function(w) {
-            if (grepl("^Model fitting failed for imputation",
-                      conditionMessage(w)))
+            msg <- conditionMessage(w)
+            if (grepl("^Model fitting failed for imputation", msg))
               n_failed <<- n_failed + 1L
+            if (grepl("imputed datasets lacked a response category", msg))
+              cat_note <<- msg
             invokeRestart("muffleWarning")
           }
         )
-        # Pooled observed infit per item, aligned to the item order, for
-        # the plot overlay (extracted before any sorting below).
+        n_cat <- if (is.null(cat_note)) 0L else
+          as.integer(sub("^([0-9]+) of .*", "\\1", cat_note))
+        m_ok <- m - n_failed - n_cat
+
+        # Pooled observed infit per item in item order, for the plot
+        # (taken before any sorting below).
         pooled_msq <- results$Infit_MSQ[match(item_names, results$Item)]
 
-        # Save the pipeline cache (results are pre-sort; the sort is
-        # re-applied below on every run). sim_fail_msg is cached too so a
-        # cached rerun replays the failure note instead of re-attempting
-        # a simulation that would fail identically.
-        self$results$simCache$setState(list(
-          results      = results,
-          cutoff_res   = cutoff_res,
-          pooled_msq   = pooled_msq,
-          n_failed     = n_failed,
-          retry_note   = retry_note,
-          sim_fail_msg = sim_fail_msg,
-          sig          = sim_sig,
-          mi_input     = mi_input
-        ))
-
-        } # end !use_cache
-
-        m_ok <- m - n_failed
-
         # 11. Sort if requested
-        if (isTRUE(sort_by_infit)) {
+        if (isTRUE(self$options$sortByInfit)) {
           results <- results[order(results$Infit_MSQ, decreasing = TRUE), ]
           rownames(results) <- NULL
         }
@@ -291,6 +255,10 @@ iteminfitmiClass <- R6::R6Class(
             vals$infitHigh <- results$Infit_high[i]
             vals$misfit    <- results$Flagged[i]
           }
+          if (use_pvalues) {
+            vals$pValue    <- results$p_infit[i]
+            vals$pAdjusted <- results$padj_infit[i]
+          }
           table$setRow(rowNo = i, values = vals)
         }
 
@@ -298,31 +266,49 @@ iteminfitmiClass <- R6::R6Class(
         table$setNote("se", paste0(
           "Pooled SE combines within-imputation variance (iarm's ",
           "asymptotic infit SE) and between-imputation variance via ",
-          "Rubin's rules. Note that Mueller (2020) showed the asymptotic ",
-          "infit SE can be unreliable -- base fit decisions on the ",
-          "simulation-based expected range rather than the SE."
+          "Rubin's rules. Mueller (2020) showed that the asymptotic infit ",
+          "SE can be unreliable, so base fit decisions on the ",
+          "simulation-based p-values rather than on the SE."
         ))
         table$setNote("loc", paste0(
           "Rel. location = pooled mean item (threshold) location ",
           "relative to the mean person location (weighted likelihood ",
           "estimates, WLE), in logits."
         ))
-        if (!is.null(cutoff_res)) {
+        if (use_pvalues) {
+          table$setNote("misfit", paste0(
+            "Flagged: adjusted p-value < 0.05; pooled infit below 1 = ",
+            "overfit, above 1 = underfit. Note the direction is inverted ",
+            "relative to the item-restscore analyses."
+          ))
+          table$setNote("pvalues", paste0(
+            "p-value: probability of a pooled infit at least as extreme as ",
+            "observed if the model fits, computed from the ",
+            cutoff_res$actual_iterations, " simulated datasets, each ",
+            "imputed again (Monte-Carlo). Adj. p-value: corrected for ",
+            "multiple comparisons across the ", nrow(results), " items ",
+            "using ", correction_label(correction), "."
+          ))
+        } else if (!is.null(cutoff_res)) {
           table$setNote("misfit", paste0(
             "Flagged: pooled infit below the expected range = overfit ",
             "(item is more predictable than the model expects); above = ",
             "underfit (noisier than expected). Note the direction is ",
             "inverted relative to the item-restscore analyses."
           ))
+          table$setNote("pvalues", NULL)
+        } else {
+          table$setNote("misfit", NULL)
+          table$setNote("pvalues", NULL)
         }
+        table$setNote(
+          "bidirectional",
+          bidirectional_flag_note(if (!is.null(cutoff_res)) results$Flagged)
+        )
+        # NULL removes a note left over from an earlier run.
+        table$setNote("catskip", cat_note)
 
         # 13. Caption note
-        aux_msg <- if (length(aux_vars) > 0L) {
-          paste0(" Auxiliary predictor(s): ",
-                 paste(aux_vars, collapse = ", "), ".")
-        } else {
-          ""
-        }
         failed_msg <- if (n_failed > 0L) {
           paste0(" Note: ", n_failed, " of ", m,
                  " imputed datasets failed model fitting and were excluded.")
@@ -336,13 +322,34 @@ iteminfitmiClass <- R6::R6Class(
         }
         cutoff_msg <- if (!is.null(cutoff_res)) {
           paste0(
-            " Cutoff values based on ", cutoff_res$actual_iterations,
-            " total simulation iterations across ",
-            cutoff_res$n_imputations, " imputed datasets (",
-            round(hdci_width * 100, 1), "% HDCI).",
-            iteration_note(sim_iterations, 500L, corrected = TRUE),
-            iteration_attrition_note(cutoff_res$actual_iterations,
-                                     sim_iterations)
+            " Expected ranges (", round(hdci_width * 100, 1), "% HDCI)",
+            if (use_pvalues) " and p-values" else "",
+            " from ", cutoff_res$actual_iterations, " simulated datasets, ",
+            "each imputed again with the same mice settings (m = ",
+            cutoff_res$n_imputations, ", maxit = ", cutoff_res$maxit,
+            ") and pooled, so they include the imputation.",
+            # With p-values the caveat carries the iteration advice, so
+            # the general recommendation would repeat it.
+            if (!use_pvalues) {
+              iteration_note(sim_iterations, 400L, corrected = TRUE)
+            },
+            private$.lostIterationsNote(cutoff_res, sim_iterations),
+            if (use_pvalues) {
+              pvalue_iteration_caveat(cutoff_res$actual_iterations,
+                                      correction   = correction,
+                                      count_stated = TRUE)
+            } else {
+              # Flagging falls back to the expected range, whose width
+              # sets a familywise error rate the user has not chosen.
+              interval_flagging_note(cutoff_res$hdci_width, nrow(results))
+            }
+          )
+        } else if (!compute_cutoff) {
+          paste0(
+            " Enable <i>Simulation-based cutoffs</i> for expected ranges ",
+            "and p-values. Each simulated dataset is imputed again, so the ",
+            "simulation takes minutes (about 1.5 minutes for 9 items and ",
+            "250 respondents with the default settings)."
           )
         } else {
           ""
@@ -355,29 +362,58 @@ iteminfitmiClass <- R6::R6Class(
         note_html <- paste0(
           "<p>Pooled MSQ values from ", m_ok,
           " successful imputation(s) (Rubin's rules), n = ",
-          n_complete_first, " per imputed dataset. ",
+          n_rows, " per imputed dataset. ",
           "Imputation method: '", method_choice, "', m = ", m,
           ", maxit = ", maxit, ", seed = ", seed, ".",
-          aux_msg, failed_msg, retry_msg, cutoff_msg, "</p>"
+          failed_msg, retry_msg, cutoff_msg, "</p>"
         )
         self$results$imputationNote$setContent(note_html)
 
-        # 14. Save plot state
+        # 14. Save the plot state, which doubles as the simulation cache
+        # (sig + df are the cache keys). The pooled observed infit depends
+        # only on options in the signature, so it is stored with it.
         if (!is.null(cutoff_res)) {
           self$results$infitPlot$setState(list(
-            results_df        = cutoff_res$results,
-            item_names        = cutoff_res$item_names,
-            actual_iterations = cutoff_res$actual_iterations,
-            sample_n          = cutoff_res$sample_n,
-            n_imputations     = cutoff_res$n_imputations,
-            observed_infit    = pooled_msq,
-            item_names_data   = item_names
+            cutoff_res = cutoff_res,
+            sig        = sim_sig,
+            df         = df_items,
+            pooled_msq = pooled_msq,
+            item_names = item_names
           ))
         }
 
       }, error = function(e) {
         stop(paste("Error in pooled infit analysis:", e$message))
       })
+    },
+
+    # ---------------------------------------------------------------------
+    # Simulated datasets that were lost, with the reasons the package
+    # records in cutoff_res$failures. Leading space; "" when none was lost.
+    # ---------------------------------------------------------------------
+    .lostIterationsNote = function(cutoff_res, requested) {
+      lost <- requested - cutoff_res$actual_iterations
+      if (lost <= 0L) return("")
+      f <- cutoff_res$failures
+      labels <- c(
+        validation = "a simulated item lacked a response category",
+        mice       = "the imputation failed",
+        fit        = "fewer than two imputed datasets could be fitted"
+      )
+      parts <- vapply(names(labels), function(k) {
+        n <- if (!is.null(f) && k %in% names(f)) f[[k]] else 0L
+        if (n > 0L) paste0(n, " because ", labels[[k]]) else ""
+      }, character(1))
+      parts <- parts[nzchar(parts)]
+      paste0(
+        " ", lost, " of the ", requested, " simulated datasets could not ",
+        "be used",
+        if (length(parts) > 0L) paste0(" (", paste(parts, collapse = ", "),
+                                       ")") else "",
+        ", so the results rest on ", cutoff_res$actual_iterations,
+        " datasets. Increase the number of simulation iterations to ",
+        "recover the intended number."
+      )
     },
 
     # ---------------------------------------------------------------------
@@ -396,9 +432,8 @@ iteminfitmiClass <- R6::R6Class(
             remove.collinear = FALSE
           )
         })
-        item_names <- names(methods_vec)[nzchar(methods_vec)]
         long <- mice::complete(imp, action = "long")
-        if (any(is.na(long[, item_names, drop = FALSE]))) {
+        if (any(is.na(long[, names(methods_vec), drop = FALSE]))) {
           return(list(
             ok = FALSE,
             imp = imp,
@@ -412,91 +447,99 @@ iteminfitmiClass <- R6::R6Class(
     },
 
     # ---------------------------------------------------------------------
-    # .infitPlot — same dot-plot style as iteminfit.b.R, with the
-    # observed (= pooled MSQ) marker
+    # .infitPlot — the dot plot of Conditional Item Infit, drawn here
+    # because easyRasch2::RMitemInfitPlot() can only overlay a
+    # complete-case observed infit, not the pooled one. The outer segment
+    # is the interval the table reports (cutoff_res$item_cutoffs), and the
+    # inner 66% segment and the dot shading use the same method (HDCI), as
+    # in the package plot.
     # ---------------------------------------------------------------------
     .infitPlot = function(image, ggtheme, theme, ...) {
       if (is.null(image$state)) return(FALSE)
       if (!requireNamespace("ggplot2", quietly = TRUE)) return(FALSE)
       if (!requireNamespace("ggdist", quietly = TRUE)) return(FALSE)
 
-      state <- image$state
-      results_df       <- state$results_df
-      item_names       <- state$item_names
-      actual_iterations <- state$actual_iterations
-      sample_n         <- state$sample_n
-      n_imputations    <- state$n_imputations
-      observed_infit   <- state$observed_infit
-      item_names_data  <- state$item_names_data
+      state      <- image$state
+      cutoff_res <- state$cutoff_res
+      results_df <- cutoff_res$results
+      item_names <- cutoff_res$item_names
+      n_iter     <- cutoff_res$actual_iterations
+      width      <- cutoff_res$hdci_width
+      cuts       <- cutoff_res$item_cutoffs
 
       item_levels <- rev(item_names)
 
       lo_hi <- do.call(rbind, lapply(item_names, function(item) {
-        sub <- results_df[results_df$Item == item, ]
+        v <- results_df$InfitMSQ[results_df$Item == item]
+        v <- v[is.finite(v)]
+        inner <- if (length(v) > 0L) {
+          ggdist::hdci(v, .width = 0.66)[1L, ]
+        } else {
+          c(NA_real_, NA_real_)
+        }
+        k <- match(item, cuts$Item)
         data.frame(
-          Item            = item,
-          min_infit_msq   = stats::quantile(sub$InfitMSQ, 0.001, na.rm = TRUE),
-          max_infit_msq   = stats::quantile(sub$InfitMSQ, 0.999, na.rm = TRUE),
-          p66lo_infit_msq = stats::quantile(sub$InfitMSQ, 0.167, na.rm = TRUE),
-          p66hi_infit_msq = stats::quantile(sub$InfitMSQ, 0.833, na.rm = TRUE),
-          median_infit    = stats::median(sub$InfitMSQ, na.rm = TRUE),
+          Item   = item,
+          lo     = cuts$infit_low[k],
+          hi     = cuts$infit_high[k],
+          lo66   = as.numeric(inner[1L]),
+          hi66   = as.numeric(inner[2L]),
+          median = if (length(v) > 0L) stats::median(v) else NA_real_,
           stringsAsFactors = FALSE, row.names = NULL
         )
       }))
-      rownames(lo_hi) <- NULL
-
-      observed_df <- data.frame(
-        Item = item_names_data,
-        observed_infit = observed_infit,
-        stringsAsFactors = FALSE
-      )
+      lo_hi$Item_f <- factor(lo_hi$Item, levels = item_levels)
 
       infit_sim <- data.frame(
-        Item  = results_df$Item,
-        Value = results_df$InfitMSQ,
-        stringsAsFactors = FALSE
+        Item  = factor(results_df$Item, levels = item_levels),
+        Value = results_df$InfitMSQ
       )
-      infit_sim <- merge(infit_sim, observed_df[, c("Item", "observed_infit")],
-                         by = "Item", sort = FALSE)
-      infit_sim$Item <- factor(infit_sim$Item, levels = item_levels)
-      lo_hi$Item_f   <- factor(lo_hi$Item, levels = item_levels)
+      observed_df <- data.frame(
+        Item_f   = factor(state$item_names, levels = item_levels),
+        observed = state$pooled_msq
+      )
 
-      caption_text <- er2_caption(paste0(
-        "Stacked results from ", actual_iterations,
-        " simulated datasets across ", n_imputations,
-        " imputations (n = ", sample_n, " per dataset).\n",
-        "Orange diamonds indicate the pooled (Rubin's rules) observed infit.\n",
-        "Black dots indicate median fit from simulations."
+      caption_text <- er2_caption(
+        width = er2_caption_chars(image$width), paste0(
+        "Pooled infit of ", n_iter, " simulated datasets, each imputed ",
+        "again (m = ", cutoff_res$n_imputations, ", n = ",
+        cutoff_res$sample_n, " per dataset).\n",
+        "Orange diamonds indicate the pooled (Rubin's rules) observed ",
+        "infit. Black dots indicate the median of the simulations.\n",
+        "Intervals: 66% and ", format(100 * width), "% HDCI of the ",
+        "simulated values per item, not corrected for testing several items."
       ))
 
       p <- ggplot2::ggplot(infit_sim,
                            ggplot2::aes(x = .data$Value, y = .data$Item)) +
         ggdist::stat_dots(
           ggplot2::aes(slab_fill = ggplot2::after_stat(.data$level)),
-          quantiles = actual_iterations,
-          layout    = "weave",
-          slab_color = NA,
-          .width    = c(0.666, 0.999)
+          quantiles      = n_iter,
+          point_interval = "median_hdci",
+          layout         = "weave",
+          slab_color     = NA,
+          .width         = c(0.66, width)
         ) +
         ggplot2::geom_segment(
           data = lo_hi,
-          ggplot2::aes(x = .data$min_infit_msq, xend = .data$max_infit_msq,
+          ggplot2::aes(x = .data$lo, xend = .data$hi,
                        y = .data$Item_f, yend = .data$Item_f),
           color = "black", linewidth = 0.7
         ) +
         ggplot2::geom_segment(
           data = lo_hi,
-          ggplot2::aes(x = .data$p66lo_infit_msq, xend = .data$p66hi_infit_msq,
+          ggplot2::aes(x = .data$lo66, xend = .data$hi66,
                        y = .data$Item_f, yend = .data$Item_f),
           color = "black", linewidth = 1.2
         ) +
         ggplot2::geom_point(
           data = lo_hi,
-          ggplot2::aes(x = .data$median_infit, y = .data$Item_f),
+          ggplot2::aes(x = .data$median, y = .data$Item_f),
           size = 3.6
         ) +
         ggplot2::geom_point(
-          ggplot2::aes(x = .data$observed_infit),
+          data = observed_df,
+          ggplot2::aes(x = .data$observed, y = .data$Item_f),
           color = "sienna2", shape = 18,
           position = ggplot2::position_nudge(y = -0.1),
           size = 7

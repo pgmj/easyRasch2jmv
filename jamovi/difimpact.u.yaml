@@ -1,0 +1,105 @@
+---
+title: DIF Impact
+name: difimpact
+jus: '3.0'
+stage: 0
+compilerMode: tame
+children:
+  - type: VariableSupplier
+    persistentItems: true
+    stretchFactor: 1
+    children:
+      - type: TargetLayoutBox
+        label: Items
+        children:
+          - type: VariablesListBox
+            name: vars
+            isTarget: true
+
+      - type: TargetLayoutBox
+        label: Items with DIF
+        children:
+          - type: VariablesListBox
+            name: difItems
+            isTarget: true
+
+      - type: TargetLayoutBox
+        label: DIF Variable
+        children:
+          - type: VariablesListBox
+            name: difVar
+            isTarget: true
+            maxItemCount: 1
+
+      - type: TargetLayoutBox
+        label: Compare Variable (optional)
+        children:
+          - type: VariablesListBox
+            name: compareVar
+            isTarget: true
+            maxItemCount: 1
+
+  - type: LayoutBox
+    margin: large
+    children:
+      - type: Label
+        label: DIF groups
+        children:
+          - type: LevelSelector
+            name: refLevel
+          - type: LevelSelector
+            name: focalLevel
+      - type: Label
+        label: Compared groups (with a compare variable)
+        children:
+          - type: LevelSelector
+            name: compareRef
+          - type: LevelSelector
+            name: compareFocal
+
+  - type: LayoutBox
+    margin: large
+    children:
+      - type: Label
+        label: Tables
+        children:
+          - type: CheckBox
+            name: showDif
+          - type: CheckBox
+            name: showItems
+          - type: CheckBox
+            name: showLocal
+          - type: CheckBox
+            name: showRates
+            children:
+              - type: LayoutBox
+                margin: large
+                children:
+                  - type: TextBox
+                    name: cut
+                    format: number
+                    enable: (showRates)
+                  - type: ComboBox
+                    name: cutScale
+                    enable: (showRates)
+          - type: CheckBox
+            name: showProjection
+            children:
+              - type: LayoutBox
+                margin: large
+                children:
+                  - type: TextBox
+                    name: targetRef
+                    format: number
+                    enable: (showProjection)
+                  - type: TextBox
+                    name: targetFocal
+                    format: number
+                    enable: (showProjection)
+          - type: CheckBox
+            name: showSE
+      - type: Label
+        label: Plots
+        children:
+          - type: CheckBox
+            name: localPlot

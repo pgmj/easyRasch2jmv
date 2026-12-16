@@ -1,0 +1,416 @@
+---
+name: difimpact
+title: DIF Impact
+jrs: '1.1'
+
+items:
+    - name: groupNote
+      title: ''
+      type: Html
+      clearWith:
+          - vars
+          - difItems
+          - difVar
+          - refLevel
+          - focalLevel
+          - compareVar
+          - compareRef
+          - compareFocal
+
+    - name: impactTable
+      title: Impact on the Group Difference
+      type: Table
+      rows: 0
+      refs: [easyRasch2jmv, easyRasch2, warm1989, raschbook]
+      clearWith:
+          - vars
+          - difItems
+          - difVar
+          - refLevel
+          - focalLevel
+          - compareVar
+          - compareRef
+          - compareFocal
+          - showRates
+          - cut
+          - cutScale
+          - showProjection
+          - targetRef
+          - targetFocal
+      columns:
+          - name: estimator
+            title: "Estimator"
+            type: text
+          - name: units
+            title: "Units"
+            type: text
+          - name: deltaKeep
+            title: "Keep"
+            type: number
+            format: zto
+            superTitle: Group difference
+          - name: deltaSplit
+            title: "Split"
+            type: number
+            format: zto
+            superTitle: Group difference
+          - name: seDelta
+            title: "SE (split)"
+            type: number
+            format: zto
+            superTitle: Group difference
+            visible: (showSE)
+          - name: impact
+            title: "Impact"
+            type: number
+            format: zto
+          - name: se
+            title: "SE"
+            type: number
+            format: zto
+            visible: (showSE)
+          - name: lower
+            title: "Lower"
+            type: number
+            format: zto
+            superTitle: 95% CI
+          - name: upper
+            title: "Upper"
+            type: number
+            format: zto
+            superTitle: 95% CI
+          - name: pct
+            title: "% of difference"
+            type: number
+            format: zto
+          - name: smd
+            title: "SMD"
+            type: number
+            format: zto
+          - name: impactInSE
+            title: "Impact / SE"
+            type: number
+            format: zto
+
+    - name: difTable
+      title: DIF Shifts
+      type: Table
+      rows: 0
+      visible: (showDif)
+      clearWith:
+          - vars
+          - difItems
+          - difVar
+          - refLevel
+          - focalLevel
+          - compareVar
+          - compareRef
+          - compareFocal
+          - showRates
+          - cut
+          - cutScale
+          - showProjection
+          - targetRef
+          - targetFocal
+      columns:
+          - name: item
+            title: "Item"
+            type: text
+          - name: dif
+            title: "DIF (logits)"
+            type: number
+            format: zto
+          - name: se
+            title: "SE"
+            type: number
+            format: zto
+            visible: (showSE)
+          - name: lower
+            title: "Lower"
+            type: number
+            format: zto
+            superTitle: 95% CI
+          - name: upper
+            title: "Upper"
+            type: number
+            format: zto
+            superTitle: 95% CI
+
+    - name: itemsTable
+      title: Impact of Each Item
+      type: Table
+      rows: 0
+      visible: (showItems)
+      clearWith:
+          - vars
+          - difItems
+          - difVar
+          - refLevel
+          - focalLevel
+          - compareVar
+          - compareRef
+          - compareFocal
+          - showRates
+          - cut
+          - cutScale
+          - showProjection
+          - targetRef
+          - targetFocal
+      columns:
+          - name: item
+            title: "Item"
+            type: text
+            combineBelow: true
+          - name: estimator
+            title: "Estimator"
+            type: text
+          - name: units
+            title: "Units"
+            type: text
+          - name: impact
+            title: "Impact"
+            type: number
+            format: zto
+          - name: se
+            title: "SE"
+            type: number
+            format: zto
+            visible: (showSE)
+          - name: lower
+            title: "Lower"
+            type: number
+            format: zto
+            superTitle: 95% CI
+          - name: upper
+            title: "Upper"
+            type: number
+            format: zto
+            superTitle: 95% CI
+
+    - name: localTable
+      title: Local Bias
+      type: Table
+      rows: 0
+      visible: (showLocal)
+      clearWith:
+          - vars
+          - difItems
+          - difVar
+          - refLevel
+          - focalLevel
+          - compareVar
+          - compareRef
+          - compareFocal
+          - showRates
+          - cut
+          - cutScale
+          - showProjection
+          - targetRef
+          - targetFocal
+      columns:
+          - name: quantity
+            title: ""
+            type: text
+          - name: estimate
+            title: "Estimate"
+            type: number
+            format: zto
+          - name: se
+            title: "SE"
+            type: number
+            format: zto
+            visible: (showSE)
+          - name: lower
+            title: "Lower"
+            type: number
+            format: zto
+            superTitle: 95% CI
+          - name: upper
+            title: "Upper"
+            type: number
+            format: zto
+            superTitle: 95% CI
+          - name: theta
+            title: "At latent value"
+            type: number
+            format: zto
+
+    - name: ratesTable
+      title: Classification at the Cut
+      type: Table
+      rows: 0
+      visible: (showRates)
+      clearWith:
+          - vars
+          - difItems
+          - difVar
+          - refLevel
+          - focalLevel
+          - compareVar
+          - compareRef
+          - compareFocal
+          - showRates
+          - cut
+          - cutScale
+          - showProjection
+          - targetRef
+          - targetFocal
+      columns:
+          - name: population
+            title: "Population"
+            type: text
+            combineBelow: true
+            visible: (showProjection)
+          - name: group
+            title: "Group"
+            type: text
+            combineBelow: true
+          - name: rate
+            title: "Rate"
+            type: text
+          - name: keep
+            title: "Keep"
+            type: number
+            format: zto
+          - name: split
+            title: "Split"
+            type: number
+            format: zto
+          - name: diff
+            title: "Keep − Split"
+            type: number
+            format: zto
+          - name: se
+            title: "SE"
+            type: number
+            format: zto
+            visible: (showSE)
+          - name: lower
+            title: "Lower"
+            type: number
+            format: zto
+            superTitle: 95% CI
+          - name: upper
+            title: "Upper"
+            type: number
+            format: zto
+            superTitle: 95% CI
+
+    - name: projectionTable
+      title: Projected Impact in a Target Population
+      type: Table
+      rows: 0
+      visible: (showProjection)
+      clearWith:
+          - vars
+          - difItems
+          - difVar
+          - refLevel
+          - focalLevel
+          - compareVar
+          - compareRef
+          - compareFocal
+          - showRates
+          - cut
+          - cutScale
+          - showProjection
+          - targetRef
+          - targetFocal
+      columns:
+          - name: estimator
+            title: "Estimator"
+            type: text
+          - name: units
+            title: "Units"
+            type: text
+          - name: impact
+            title: "Impact"
+            type: number
+            format: zto
+          - name: se
+            title: "SE"
+            type: number
+            format: zto
+            visible: (showSE)
+          - name: lower
+            title: "Lower"
+            type: number
+            format: zto
+            superTitle: 95% CI
+          - name: upper
+            title: "Upper"
+            type: number
+            format: zto
+            superTitle: 95% CI
+          - name: seDelta
+            title: "SE of difference"
+            type: number
+            format: zto
+          - name: impactInSE
+            title: "Impact / SE"
+            type: number
+            format: zto
+
+    - name: localPlot
+      title: Local Bias Curve
+      type: Image
+      width: 600
+      height: 480
+      renderFun: .localPlot
+      visible: (localPlot)
+      clearWith:
+          - vars
+          - difItems
+          - difVar
+          - refLevel
+          - focalLevel
+          - compareVar
+          - compareRef
+          - compareFocal
+          - showRates
+          - cut
+          - cutScale
+          - showProjection
+          - targetRef
+          - targetFocal
+
+    - name: impactCache
+      title: ''
+      type: Html
+      visible: false
+      clearWith:
+          - vars
+          - difItems
+          - difVar
+          - refLevel
+          - focalLevel
+          - compareVar
+          - compareRef
+          - compareFocal
+          - showRates
+          - cut
+          - cutScale
+          - showProjection
+          - targetRef
+          - targetFocal
+
+    - name: plotCache
+      title: ''
+      type: Html
+      visible: false
+      clearWith:
+          - vars
+          - difItems
+          - difVar
+          - refLevel
+          - focalLevel
+          - compareVar
+          - compareRef
+          - compareFocal
+          - showRates
+          - cut
+          - cutScale
+          - showProjection
+          - targetRef
+          - targetFocal
+...

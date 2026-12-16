@@ -30,9 +30,13 @@ description:
         educational testing, not values calibrated to the sample and
         items at hand (in contrast to the simulation-based cutoffs used
         elsewhere in this module), so the classification is best read as
-        a rough magnitude guide. For a sample-calibrated partial-gamma
-        DIF test with a pre-specified grouping, use the Partial Gamma
-        DIF analysis with simulation-based cutoffs.
+        a rough magnitude guide. For DIF tests with a pre-specified
+        grouping, use the DIF Tests (LR and Anchored) analysis.
+
+        The terminal node of each respondent, and the splits that lead to
+        it, can be saved to the dataset. A split can then be followed up
+        with DIF Tests (LR and Anchored) or DIF Impact, choosing the two
+        nodes to compare.
 
         The analysis is deterministic (no simulation). Results are
         identical to easyRasch2::RMdifTree().
@@ -65,7 +69,7 @@ options:
     - name: purification
       title: Iterative purification
       type: Bool
-      default: false
+      default: true
 
     - name: pruneNegligible
       title: Prune splits with only negligible (A) DIF
@@ -89,10 +93,18 @@ options:
           title: FDR (Benjamini-Hochberg)
         - name: bonferroni
           title: Bonferroni
-      default: none
+      default: fdr
 
     - name: showSE
       title: Standard errors
       type: Bool
       default: false
+
+    - name: outputNode
+      title: Terminal node
+      type: Output
+
+    - name: outputRule
+      title: Node rule
+      type: Output
 ...

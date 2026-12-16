@@ -249,7 +249,9 @@ identical_item_pairs <- function(df) {
       cor_val <- suppressWarnings(
         stats::cor(df[[i]], df[[j]], use = "complete.obs")
       )
-      if (!is.na(cor_val) && cor_val == 1) {
+      # Tolerance, not == 1: cor() of two identical vectors can return
+      # 0.9999999999999998, depending on the platform's floating point.
+      if (!is.na(cor_val) && cor_val > 1 - 1e-12) {
         out <- c(out, paste0("'", names(df)[i], "' and '", names(df)[j], "'"))
       }
     }
@@ -280,27 +282,26 @@ duplicate_items_note <- function(df) {
 #' running at or below the analysis default (someone who lowered the
 #' count needs the advice even more); returns "" when they raised it.
 #' `default_iterations` must be kept in sync with the a.yaml default.
-#' The infit variant names the calibrated floor and the range advisable
-#' for a final analysis (Johansson, 2026). It previously carried a
-#' small-sample exception, that around 100 iterations could beat a larger
-#' number on detection (Johansson, 2025). That advantage turned out to be
-#' an artifact of an interval that had not converged, bought with an
-#' inflated familywise error rate, so the exception is withdrawn.
+#' The corrected variant names the recommended minimum of 400 and the range
+#' advisable for a final analysis (Johansson, 2026). From easyRasch2 1.5.0
+#' the Westfall-Young error rate is nominal at any number of iterations, so
+#' 400 is a reproducibility recommendation, not an error-rate floor: below
+#' it, flags close to the cutoff change with the seed too often.
 #'
 #' @param iterations Current option value.
 #' @param default_iterations The a.yaml default for this analysis.
 #' @param corrected Logical; use the variant for analyses that flag on the
-#'   Westfall-Young corrected p-value, where 400 is a measured floor rather
-#'   than a round number. True for conditional infit and for both local
-#'   dependence analyses.
+#'   Westfall-Young corrected p-value. True for conditional infit and for
+#'   both local dependence analyses.
 #' @return Character scalar (possibly "") with a leading space.
 #' @noRd
 iteration_note <- function(iterations, default_iterations, corrected = FALSE) {
   if (iterations > default_iterations) return("")
   if (corrected) {
     paste0(" More iterations are generally recommended for ",
-           "publication-ready results: 400 is a floor and 1000 to 2000 is ",
-           "advisable for a final analysis (Johansson, 2026).")
+           "publication-ready results: at least 400, and 1000 to 2000 for ",
+           "a final analysis, so that flags close to the cutoff do not ",
+           "change with the seed (Johansson, 2026).")
   } else {
     paste0(" More iterations are generally recommended for ",
            "publication-ready results.")
@@ -327,14 +328,16 @@ correction_label <- function(correction) {
   )
 }
 
-#' Column title for the adjusted bootstrap p-value
+#' Column title for the adjusted p-value
 #'
-#' @param correction One of "fwer", "fdr_bh", "fdr_by".
+#' @param correction One of "fwer", "holm" (anchored DIF tests only),
+#'   "fdr_bh", "fdr_by".
 #' @return Character scalar, e.g. "Adj. p-value (FWER)".
 #' @noRd
 padjusted_title <- function(correction) {
   switch(correction,
     fwer   = "Adj. p-value (FWER)",
+    holm   = "Adj. p-value (Holm)",
     fdr_bh = "Adj. p-value (BH)",
     fdr_by = "Adj. p-value (BY)"
   )
@@ -342,83 +345,62 @@ padjusted_title <- function(correction) {
 
 #' Caveat for bootstrap p-values from a small simulation
 #'
-#' Two forms. With `floor = NULL` (the default) the wording is the generic
-#' one used since 3.0.0: few iterations make the correction liberal and
-#' small p-values imprecise. With a numeric `floor` the wording becomes the
-#' two-tier version calibrated by Johansson (2026), mirroring easyRasch2
-#' (whose console notices the module suppresses along with everything else,
-#' so the caveat has to be restated here). Below the floor the
-#' Westfall-Young correction is mildly liberal under the null, so the error
-#' rate itself is off. Between the floor and 1000 the error rate is
-#' calibrated and only reproducibility keeps improving.
+#' Mirrors easyRasch2's `.iteration_note()` (utils-multiplicity.R), whose
+#' console notices the module suppresses along with everything else, so the
+#' caveat has to be restated here. From easyRasch2 1.5.0 the observed and
+#' simulated statistics are studentized together, which keeps the
+#' Westfall-Young familywise error rate at the nominal level at any number
+#' of iterations. The caveat is therefore about reproducibility: with few
+#' iterations a flag whose corrected p-value is close to the alpha level can
+#' change with the seed.
 #'
-#' Only conditional infit passes a floor. The measured value of 400 comes
-#' from a study of item fit statistics, so applying it to \eqn{Q_3} pairs
-#' would extrapolate beyond the evidence. Revisit when the \eqn{Q_3} study
-#' is complete.
+#' Two tiers, as in the package: below 400 iterations ("below the
+#' recommended 400 ... may change"), and from 400 to 999 ("can still
+#' change"). Silent at 1000 and above. Under a false discovery rate
+#' correction every adjusted p-value depends on all the raw ones, so the
+#' sentence does not limit the change to flags close to alpha.
 #'
-#' Returns "" at or above 1000. Leading space so it appends cleanly to an
-#' existing note.
+#' Leading space so it appends cleanly to an existing note.
 #'
 #' @param actual Number of successful simulation iterations.
-#' @param floor Calibrated iteration floor, or `NULL` for the generic
-#'   wording.
+#' @param correction The correction option value: "fwer", "fdr_bh" or
+#'   "fdr_by".
+#' @param unit What is tested, in the plural ("items", "item pairs").
 #' @param count_stated Logical. `TRUE` when the sentence before already
 #'   gives the number of iterations, so the caveat does not repeat it. The
 #'   calling note then also omits `iteration_note()`, whose advice the
 #'   caveat covers.
 #' @return Character scalar (possibly "") with a leading space.
 #' @noRd
-pvalue_iteration_caveat <- function(actual, floor = NULL,
-                                    count_stated = FALSE) {
-  if (actual >= 1000L) return("")
-  if (is.null(floor)) {
-    if (count_stated) {
-      return(paste0(
-        " With fewer than 1000 iterations the multiple-comparison ",
-        "correction of the bootstrap p-values is liberal and small p-values ",
-        "are imprecise, so at least 1000 are recommended when reporting ",
-        "p-values."
-      ))
-    }
-    return(paste0(
-      " The bootstrap p-values are based on only ", actual, " simulation ",
-      "iterations; with few iterations the multiple-comparison correction ",
-      "is liberal and small p-values are imprecise. At least 1000 iterations ",
-      "are recommended when reporting p-values."
-    ))
-  }
-  if (actual < floor) {
-    if (count_stated) {
-      return(paste0(
-        " This is below the calibrated floor of ", floor, " for the ",
-        "bootstrap p-values, where the multiple-comparison correction is ",
-        "mildly liberal and the familywise error rate is above the nominal ",
-        "level. Use at least ", floor, ", and 1000 to 2000 for a final ",
-        "analysis (Johansson, 2026)."
-      ))
-    }
-    paste0(
-      " The bootstrap p-values are based on only ", actual, " simulation ",
-      "iterations, below the calibrated floor of ", floor, ". Below that the ",
-      "multiple-comparison correction is mildly liberal, so the familywise ",
-      "error rate is above the nominal level (Johansson, 2026)."
-    )
+pvalue_iteration_caveat <- function(actual, correction = "fwer",
+                                    unit = "items", count_stated = FALSE) {
+  if (is.null(actual) || !is.finite(actual) || actual >= 1000L) return("")
+  low <- actual < 400L
+  fdr <- correction %in% c("fdr_bh", "fdr_by")
+  change <- if (low) "may change" else "can still change"
+  error_rate <- if (fdr) {
+    paste0("The false discovery rate is controlled once there are enough ",
+           "iterations for the correction to flag anything.")
   } else {
-    paste0(
-      if (count_stated) {
-        " The bootstrap p-values have calibrated error rates at this many "
-      } else {
-        paste0(" The bootstrap p-values are based on ", actual, " simulation ",
-               "iterations. Error rates are calibrated at this many, ")
-      },
-      if (count_stated) "iterations, " else "",
-      "but decisions are still somewhat seed-dependent: two analysts using ",
-      "different seeds disagree about at least one item roughly 10% of the ",
-      "time at 400 iterations against 4% at 2000, so 1000 to 2000 is ",
-      "advisable for a final analysis (Johansson, 2026)."
-    )
+    paste0("The familywise error rate is controlled at ",
+           if (low) "any number of iterations." else "this many iterations.")
   }
+  seed_flags <- if (fdr) {
+    paste0("Under a false discovery rate correction the flag for each of ",
+           "the ", unit, " depends on all their p-values, so flags ", change,
+           " with the seed even when a p-value is not close to .05")
+  } else {
+    paste0("Flags for ", unit, " whose corrected p-value is close to .05 ",
+           change, " with the seed")
+  }
+  count <- if (count_stated) {
+    if (low) " This is below the recommended 400." else ""
+  } else {
+    paste0(" The bootstrap p-values are based on ", actual, " simulation ",
+           "iterations", if (low) ", below the recommended 400" else "", ".")
+  }
+  paste0(count, " ", error_rate, " ", seed_flags,
+         ". Use 1000 to 2000 for a final analysis (Johansson, 2026).")
 }
 
 #' Note for simulated datasets that had to be discarded
@@ -653,4 +635,38 @@ sim_failure_notice <- function(analysis, msg, shown) {
   )
   analysis$results$insert(1, notice)
   invisible(NULL)
+}
+
+#' Run a package call quietly, keeping selected messages
+#'
+#' jamovi does not show console output, so every easyRasch2 call is wrapped in
+#' `suppressWarnings(suppressMessages(...))`. Some package messages carry
+#' information a jamovi user needs, such as how many bootstrap resamples were
+#' dropped and why. This helper silences warnings and messages like the usual
+#' wrapper, but collects the messages that match `pattern` so the caller can
+#' restate them as a footnote.
+#'
+#' rlang bullets come back as one message with lines prefixed by "i" or its
+#' symbol; the lines are joined into one sentence-like string.
+#'
+#' @param expr Expression to evaluate.
+#' @param pattern Regular expression a message must match to be kept.
+#' @return A list with `value` (the result of `expr`) and `messages`
+#'   (character vector, possibly empty).
+#' @noRd
+quiet_keep_messages <- function(expr, pattern) {
+  kept <- character(0)
+  value <- withCallingHandlers(
+    suppressWarnings(expr),
+    message = function(m) {
+      msg <- conditionMessage(m)
+      if (grepl(pattern, msg)) {
+        lines <- trimws(strsplit(msg, "\n", fixed = TRUE)[[1]])
+        lines <- sub("^(ℹ|i|\\*|!|x|v)\\s+", "", lines)
+        kept <<- c(kept, paste(lines[nzchar(lines)], collapse = " "))
+      }
+      invokeRestart("muffleMessage")
+    }
+  )
+  list(value = value, messages = kept)
 }

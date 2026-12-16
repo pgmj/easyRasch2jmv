@@ -26,14 +26,6 @@ test_that("itemrestscore runs with simulation-based cutoffs", {
   expect_false(all(is.na(r$restscoreTable$asDF$pAdjBoot)))
 })
 
-test_that("bootstrap item-restscore runs", {
-  d <- dich_data()
-  expect_no_error(suppressWarnings(
-    r <- er2$bootrestscore(data = d, vars = names(d),
-                           iterations = 60, samplesize = 100)))
-  expect_gt(r$bootstrapTable$rowCount, 0)
-})
-
 test_that("conditional infit runs with and without cutoffs", {
   d <- poly_data()
   expect_no_error(suppressWarnings(
@@ -104,23 +96,30 @@ test_that("item probability curves run for polytomous and dichotomous data", {
     er2$iccplot(data = dich_data(), vars = names(dich_data()))))
 })
 
-test_that("partial gamma DIF runs (and with cutoff)", {
+test_that("DIF tests (LR and anchored) run with every table and plot", {
   d <- dif_data()
+  expect_no_error(suppressWarnings(r <- er2$lrdif(
+    data = d, vars = dif_items(), difVar = "dif",
+    testItem = TRUE, testThreshold = TRUE, testSpacing = TRUE,
+    lrTest = TRUE, showDiffPlot = TRUE, showCriterion = TRUE,
+    showSpacingGroups = TRUE, showTileplot = TRUE, refLevel = NULL, focalLevel = NULL)))
+  expect_equal(r$itemTable$rowCount, 4L)
+  expect_gt(r$thresholdTable$rowCount, 4L)
+  expect_equal(r$spacingTable$rowCount, 4L)
+  expect_equal(r$lrTable$rowCount, 1L)
+  for (im in c("itemPlot", "thresholdPlot", "spacingPlot",
+               "spacingGroupsPlot", "criterionPlot", "tileplot")) {
+    expect_false(is.null(r[[im]]$state), info = im)
+  }
+  # Gini anchor and dichotomous data
   expect_no_error(suppressWarnings(
-    r <- er2$partgamdif(data = d, vars = dif_items(), difVar = "dif")))
-  expect_gt(r$pgdifTable$rowCount, 0)
+    er2$lrdif(data = d, vars = dif_items(), difVar = "dif", anchor = "gini",
+              refLevel = NULL, focalLevel = NULL)))
+  dd <- d
+  dd[dif_items()] <- lapply(dd[dif_items()], function(x) as.integer(x > 0))
   expect_no_error(suppressWarnings(
-    er2$partgamdif(data = d, vars = dif_items(), difVar = "dif",
-                   computeCutoff = TRUE, iterations = 60)))
-})
-
-test_that("LR-test DIF runs at item and threshold level", {
-  d <- dif_data()
-  expect_no_error(suppressWarnings(
-    er2$lrdif(data = d, vars = dif_items(), difVar = "dif", level = "item")))
-  expect_no_error(suppressWarnings(
-    er2$lrdif(data = d, vars = dif_items(), difVar = "dif",
-              level = "threshold")))
+    er2$lrdif(data = dd, vars = dif_items(), difVar = "dif", lrTest = TRUE,
+              refLevel = NULL, focalLevel = NULL)))
 })
 
 test_that("MI conditional infit runs on data with missingness", {
@@ -129,6 +128,22 @@ test_that("MI conditional infit runs on data with missingness", {
     r <- er2$iteminfitmi(data = d, vars = names(poly_data()),
                          m = 3, maxit = 5)))
   expect_gt(r$infitTable$rowCount, 0)
+  # polr is still offered (factor conversion + retry path)
+  expect_no_error(suppressWarnings(
+    er2$iteminfitmi(data = d, vars = names(poly_data()), method = "polr",
+                    m = 2, maxit = 5)))
+})
+
+test_that("MI conditional infit simulation succeeds (re-imputing null)", {
+  # Before module 4.0.0 the module rebuilt the mids with as.mids(), which
+  # easyRasch2 1.5.0 refuses, and the analysis showed only a notice.
+  d <- with_missing(poly_data())
+  r <- suppressWarnings(er2$iteminfitmi(
+    data = d, vars = names(poly_data()), m = 2, maxit = 5,
+    computeCutoff = TRUE, iterations = 50))
+  expect_false(is.null(r$infitPlot$state$cutoff_res))
+  expect_false(any(is.na(r$infitTable$asDF$infitLow)))
+  expect_match(r$imputationNote$content, "each imputed again")
 })
 
 test_that("CFA cutoff runs (>= 4 items)", {
@@ -156,7 +171,7 @@ test_that("CICC runs on polytomous and dichotomous data, with and without DIF", 
   expect_no_error(suppressWarnings(
     r2 <- er2$cicc(data = dd, vars = setdiff(names(dd), "dif"),
                    difVar = "dif")))
-  expect_match(r2$ciccNote$content, "partial-gamma")
+  expect_match(r2$ciccNote$content, "partial gamma DIF coefficient, an effect size, not a test")
 })
 
 test_that("partial gamma LD expected ranges + plot state (new in 2.1.0)", {

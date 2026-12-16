@@ -164,7 +164,6 @@ personfitResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "easyRasch2",
                     "mueller2020",
                     "sinharay2016",
-                    "kreiner2011",
                     "zeileis2026",
                     "warm1989"),
                 clearWith=list(

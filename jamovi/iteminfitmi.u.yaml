@@ -14,12 +14,6 @@ children:
           - type: VariablesListBox
             name: vars
             isTarget: true
-      - type: TargetLayoutBox
-        label: Auxiliary Variables (optional)
-        children:
-          - type: VariablesListBox
-            name: auxVars
-            isTarget: true
 
   - type: LayoutBox
     margin: large
@@ -58,3 +52,8 @@ children:
               - type: TextBox
                 name: iterations
                 format: number
+              - type: CheckBox
+                name: pValues
+                children:
+                  - type: ComboBox
+                    name: correction

@@ -1,3 +1,155 @@
+# easyRasch2jmv 4.0.0 (in development)
+
+Built against easyRasch2 1.5.0. Full record in `CHANGELOG-4.0.0.md`.
+
+## New analysis: DIF Impact
+
+- The practical size of DIF in given items (`easyRasch2::RMdifImpact()`):
+  the bias in the group difference (sum score and mean WLE) from keeping
+  the items rather than splitting them, with the DIF shifts. Tick boxes
+  add the impact of each item, the local bias (table and curve),
+  classification rates at a cut and a projection to a target population.
+  An optional compare variable gives the impact on the difference
+  between two other groups. No cutoff or verdict.
+
+## New analysis: Category Fit
+
+- Tests, for each item, whether its response categories work as the
+  partial credit model predicts given the total score, with a p-value per
+  item corrected across items and a p-value per step
+  (`easyRasch2::RMitemCatFit()`). Detects categories that respondents do
+  not distinguish or use in the wrong order, also when the thresholds are
+  ordered. Calibration, adjacent-category, rest-score and residual plots
+  (`RMitemCatFitPlot()`). With a group variable, the calibration,
+  adjacent-category and residual plots are also drawn by group, as a
+  diagnostic for DIF without a test.
+
+## Removed: Bootstrap Item-Restscore
+
+- Each bootstrap draw flagged items with the asymptotic item-restscore
+  test, whose p-values are not calibrated under the Rasch model (too many
+  overfit flags in small samples, too few underfit flags at any size;
+  [rasch_book
+  chapter](https://pgmj.github.io/rasch_book/chapters/restscore-asymptotic-null.html)).
+  Its flag rates therefore do not show whether items misfit. Use
+  Item-Restscore Correlations with *Simulation-based cutoffs*. Saved
+  analyses no longer open.
+
+## Removed: Partial Gamma DIF
+
+- Partial gamma conditions on the total score, which includes the items
+  with DIF and has no anchor, so an item can be flagged only because
+  another item has DIF, and the correction across items does not prevent
+  it. Use *DIF Tests (LR and Anchored)* to test items with a pre-specified
+  grouping. *Tree-Based DIF* finds groups that were not specified in
+  advance. Saved analyses no longer open.
+
+## Simulation-based p-values
+
+- Corrected bootstrap p-values change slightly, mostly below 1000 iterations
+  (Conditional Item Infit, Item-Restscore Correlations, Q3 Residual
+  Correlation Matrix, Partial Gamma Local Dependence). The
+  familywise error rate is now controlled at any number of iterations, and
+  the iteration notes say that below 1000 a flag close to .05 can change
+  with the seed. **Corrected p-values change.**
+- Partial Gamma Local Dependence: when some simulated values are missing,
+  the adjusted p-value is no longer below the raw one. A footnote says
+  when fewer than 95% of the simulated datasets could be used. **Results change only in that
+  case.**
+- The simulation figures show the interval the table uses (Conditional Item
+  Infit, Conditional Item Infit (Multiple Imputation), Item-Restscore
+  Correlations, Dynamic CFA Fit-Index Cutoffs, Q3 Residual Correlation
+  Matrix, Partial Gamma Local Dependence). No table values change.
+
+## Conditional Item Infit (Multiple Imputation)
+
+- *Simulation-based cutoffs* now impute each simulated dataset again with
+  the same mice settings and pool it, so the expected range includes the
+  imputation (`easyRasch2::RMitemInfitCutoffMI()`). The simulation takes
+  minutes.
+- New *Bootstrap p-values* (on by default) with *Multiple-comparison
+  correction*, as in Conditional Item Infit. Items are flagged on the
+  adjusted p-value.
+- New defaults: imputation method `pmm` (was `polr`), 5 iterations per
+  imputation (was 15), HDCI width 95% (was 99%) and 400 simulation
+  iterations (was 500).
+- *Auxiliary Variables* removed. Saved analyses that used them are imputed
+  from the items only when rerun.
+- **Pooled infit values and flagged items change.**
+
+## DIF Tests (LR and Anchored)
+
+- Replaces *Andersen LR-test DIF*. Anchored Wald tests of item locations,
+  threshold locations and threshold spacing between a reference and a
+  focal group, with the forward or Gini anchor and a correction for
+  multiple testing (`easyRasch2::RMdifAnchor()`). The old per-group
+  locations, MaxDiff and cutoff flag are gone: centred locations show
+  artificial DIF when the DIF is unbalanced.
+- Andersen's LR test is an optional tick box, over all groups of the DIF
+  variable. Respondents with missing responses are now kept.
+- Saved *Andersen LR-test DIF* analyses open here with the item-location
+  table. **Results and flagged items change.**
+
+## Tree-Based DIF
+
+- New analyses use iterative purification and Benjamini-Hochberg adjusted
+  p-values by default, as `RMdifTree()` does, following Henninger et al.
+  (2025). Saved analyses keep their settings. When p-values are not
+  adjusted, a footnote says so. **Results of new analyses change.**
+- Each respondent's terminal node and its rule (the splits that lead to it)
+  can be saved to the dataset, to follow up a split with *DIF Tests* or
+  *DIF Impact*.
+
+## Person Change
+
+- Critical values are computed per respondent by default, as in
+  `RMpersonChange()`. A *Critical values* list replaces the checkbox and
+  also offers *Pooled over the sample* and the new *Conditional on the
+  total* test (Fischer, 2003). Saved analyses open with per-respondent
+  values. **Results change.**
+- Respondents whose change index equals the critical value are now
+  classified consistently (easyRasch2 1.5.0). **Results change for those
+  respondents.**
+- The description gives the main reason the critical value sits below
+  1.96.
+
+## Reliability
+
+- The reliability-curve table reports the median SEM and median test
+  information, the values drawn in the figure, instead of the root mean
+  error variance. **Values change.**
+- Footnotes say how many bootstrap resamples were dropped and why.
+
+## Dynamic CFA Fit-Index Cutoffs
+
+- An index lavaan cannot compute in its scaled form is shown as "not
+  tested", never as the unscaled value. **Values change only for such
+  data.**
+
+## Other changes
+
+- Residual PCA cites easyRasch2 and Warm (1989) in place of the eRm
+  package, which it no longer uses.
+- Data Library: the example datasets `pcmdat2` and `raschdat3` were
+  described as coming from eRm. They are not the eRm datasets of those
+  names and are now described as example datasets.
+- Conditional ICC: the gamma in each panel is described as an effect size,
+  not a test.
+- Conditional ICC: the model-based band around the expected curve is now
+  on by default.
+- Category Fit: with three or four groups, the group legends no longer run
+  off the sides of the group plots.
+- Targeting Plot: MML threshold SEs and CIs (data with sparse categories)
+  are 2 to 19% smaller.
+- Two identical items could go undetected on some platforms. The check now
+  finds them.
+- Conditional Item Infit and Item-Restscore Correlations use complete
+  cases. They now stop, naming the item, when one of its categories occurs
+  only in respondents with missing responses. Before, infit was 0 for
+  every item, restscore was empty for the item, or the item was analysed
+  with fewer categories, without a message. **Data that ran before can now
+  give an error.**
+
 # easyRasch2jmv 3.3.1
 
 ## All simulation analyses

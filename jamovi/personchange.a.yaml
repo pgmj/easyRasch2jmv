@@ -25,16 +25,33 @@ description:
         read. Data must be in wide format, with both occasions on the
         same row.
 
-        Why not 1.96: the sum score is a sufficient statistic, so theta
-        takes only as many values as there are scores and its standard
-        error is a function of the score rather than a constant. A
-        respondent who moves to an extreme score produces a large change
-        and a large standard error together, which damps the ratio and
-        pulls both tails of the null inward. The critical value
-        therefore sits below 1.96, and further below on shorter scales.
-        Enumerating the null costs nothing here and needs no simulation,
-        no iterations and no random seed, so this analysis is
-        deterministic.
+        Why not 1.96: the main reason is that the standard errors
+        overstate how much the estimates vary. Away from the centre of
+        the scale, information is low and the standard error is large,
+        while the estimates are bounded by those of the extreme scores,
+        so under the null the change index has a standard deviation
+        below 1. A second, smaller effect matters on short scales: the
+        standard error is a function of the same scores as the change,
+        so a move toward an extreme score brings a large change and a
+        large standard error together. Both pull the critical value
+        below 1.96, further on shorter scales. Enumerating the null
+        needs no simulation, no iterations and no random seed, so this
+        analysis is deterministic.
+
+        Critical values. *Per respondent* (default) computes them at each
+        respondent's own location and holds the error rate at alpha at
+        every location. Use it for decisions about individual
+        respondents. *Pooled over the sample* gives one pair for
+        everyone, which holds the error rate only on average over the
+        sample: above alpha near the centre of the items, below it
+        toward the ends. Use it for group summaries, such as the
+        proportion of respondents with a flagged change, and analyse
+        groups to be compared together so the same rule applies to all.
+        *Conditional on the total* is the exact test given each
+        respondent's total score over both occasions (Fischer, 2003),
+        with mid-P p-values. It needs no person estimate, tests the
+        measurement null only, and cannot flag respondents whose total
+        is at or near either end of its range.
 
         Read the change column for magnitude, in logits, and the change
         index only for the decision. The index mixes how far a
@@ -135,10 +152,17 @@ options:
             title: Decrease in theta only
       default: two.sided
 
-    - name: conditionalCrit
-      title: Critical values per respondent
-      type: Bool
-      default: false
+    - name: critical
+      title: Critical values
+      type: List
+      options:
+          - name: respondent
+            title: Per respondent
+          - name: pooled
+            title: Pooled over the sample
+          - name: conditional
+            title: Conditional on the total
+      default: respondent
 
     - name: showTable
       title: Per-respondent results table

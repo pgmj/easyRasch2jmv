@@ -98,8 +98,9 @@ residualpcaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 rows=0,
                 refs=list(
                     "easyRasch2jmv",
+                    "easyRasch2",
                     "chou2010",
-                    "mair2007"),
+                    "warm1989"),
                 clearWith=list(
                     "vars",
                     "nComponents",

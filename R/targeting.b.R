@@ -267,7 +267,7 @@ targetingClass <- R6::R6Class(
           output          = "patchwork"
         )
       ))
-      p <- er2_bump_text(p)
+      p <- er2_bump_text(p, width_px = image$width)
 
       print(p)
       TRUE

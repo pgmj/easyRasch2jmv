@@ -43,15 +43,13 @@ run_observed_cfa_fit <- function(df, estimator) {
 
 #' Pull (CFI, RMSEA, SRMR) from a fitted lavaan object
 #'
-#' Uses the Satorra-Bentler-scaled CFI / RMSEA (`cfi.scaled`,
-#' `rmsea.scaled`) when available, falling back to the uncorrected
-#' `cfi` / `rmsea` when not. Scaled variants are preferred over the
-#' Yuan-Bentler `.robust` variants because the latter return `NA` for a
-#' non-trivial fraction of small-n fits, which would produce holes in
-#' the simulated null distribution. For percentile-based comparison the
-#' binding requirement is internal consistency across iterations (same
-#' metric on both observed and simulated data), which `.scaled` provides
-#' more reliably. SRMR is unaffected by either correction.
+#' Uses the scaled CFI / RMSEA (`cfi.scaled`, `rmsea.scaled`) only, as
+#' easyRasch2 does from 1.5.0. An index lavaan cannot compute in its
+#' scaled form is `NA` (shown blank), never the unscaled value: the package
+#' compares the observed index with a null of scaled indices, so an
+#' unscaled fallback here would show a number on a different metric from
+#' the one the cutoffs use whenever the simulation succeeds. SRMR has no
+#' scaled variant.
 #'
 #' @noRd
 extract_cfa_fit <- function(fit, estimator = NULL) {
@@ -60,9 +58,6 @@ extract_cfa_fit <- function(fit, estimator = NULL) {
     key_s <- paste0(name, ".scaled")
     if (key_s %in% names(fm) && is.finite(fm[[key_s]])) {
       return(as.numeric(fm[[key_s]]))
-    }
-    if (name %in% names(fm) && is.finite(fm[[name]])) {
-      return(as.numeric(fm[[name]]))
     }
     NA_real_
   }
@@ -143,7 +138,7 @@ run_cutoff_simulation <- function(compute, cached = NULL, sig = NULL,
 #'
 #' The package validates each simulated dataset before refitting the model
 #' and discards those that fail. The rules differ by analysis; these are
-#' the ones in easyRasch2 1.4.0. The DIF simulation has no such rule (its
+#' the ones in easyRasch2 1.4.0, unchanged in 1.5.0. The DIF simulation has no such rule (its
 #' iterations fail only on errors) and takes no hint.
 #'
 #' @param rule `"positive"` (infit, item-restscore, Q3, partial gamma LD),

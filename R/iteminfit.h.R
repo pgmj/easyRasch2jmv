@@ -124,9 +124,8 @@ iteminfitResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "mueller2022",
                     "zeileis2026",
                     "warm1989",
-                    "kay2025",
                     "ferreira2024",
-                    "westfallyoung1993"),
+                    "raschbook"),
                 clearWith=list(
                     "vars",
                     "computeCutoff",

@@ -1,0 +1,23 @@
+  - title: Partial Gamma DIF
+    name: partgamdif
+    ns: easyRasch2jmv
+    menuGroup: easyRasch2jmv
+    menuTitle: Partial Gamma DIF
+    category: analyses
+    description: |-
+      Computes partial gamma coefficients for Differential Item
+      Functioning (DIF) via the easyRasch2 R package
+      (iarm::partgam_DIF()): the association between each item and the
+      DIF variable, controlling for the total score. Optionally
+      determines simulation-based expected ranges and bootstrap p-values
+      with a multiple-comparison correction. Each simulated dataset keeps
+      every respondent's group and total score and redraws their
+      response pattern from the fitted Rasch model given that score, so
+      it contains no DIF. Results are identical to
+      easyRasch2::RMdifGamma() and RMdifGammaCutoff() with the same seed
+      and iterations. A response-distribution tileplot
+      (easyRasch2::RMplotTile()) is available for inspecting per-group
+      category counts. Single-core sequential processing is used.
+      Without the simulation the table shows the coefficients and no item
+      is flagged.
+    menuSubgroup: DIF

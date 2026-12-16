@@ -8,10 +8,10 @@ diftreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         initialize = function(
             vars = NULL,
             covariates = NULL,
-            purification = FALSE,
+            purification = TRUE,
             pruneNegligible = FALSE,
             alpha = 0.05,
-            pAdj = "none",
+            pAdj = "fdr",
             showSE = FALSE, ...) {
 
             super$initialize(
@@ -42,7 +42,7 @@ diftreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             private$..purification <- jmvcore::OptionBool$new(
                 "purification",
                 purification,
-                default=FALSE)
+                default=TRUE)
             private$..pruneNegligible <- jmvcore::OptionBool$new(
                 "pruneNegligible",
                 pruneNegligible,
@@ -60,11 +60,15 @@ diftreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "none",
                     "fdr",
                     "bonferroni"),
-                default="none")
+                default="fdr")
             private$..showSE <- jmvcore::OptionBool$new(
                 "showSE",
                 showSE,
                 default=FALSE)
+            private$..outputNode <- jmvcore::OptionOutput$new(
+                "outputNode")
+            private$..outputRule <- jmvcore::OptionOutput$new(
+                "outputRule")
 
             self$.addOption(private$..vars)
             self$.addOption(private$..covariates)
@@ -73,6 +77,8 @@ diftreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..alpha)
             self$.addOption(private$..pAdj)
             self$.addOption(private$..showSE)
+            self$.addOption(private$..outputNode)
+            self$.addOption(private$..outputRule)
         }),
     active = list(
         vars = function() private$..vars$value,
@@ -81,7 +87,9 @@ diftreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         pruneNegligible = function() private$..pruneNegligible$value,
         alpha = function() private$..alpha$value,
         pAdj = function() private$..pAdj$value,
-        showSE = function() private$..showSE$value),
+        showSE = function() private$..showSE$value,
+        outputNode = function() private$..outputNode$value,
+        outputRule = function() private$..outputRule$value),
     private = list(
         ..vars = NA,
         ..covariates = NA,
@@ -89,7 +97,9 @@ diftreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..pruneNegligible = NA,
         ..alpha = NA,
         ..pAdj = NA,
-        ..showSE = NA)
+        ..showSE = NA,
+        ..outputNode = NA,
+        ..outputRule = NA)
 )
 
 diftreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -98,7 +108,9 @@ diftreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     active = list(
         treePlot = function() private$.items[["treePlot"]],
         difTable = function() private$.items[["difTable"]],
-        difNote = function() private$.items[["difNote"]]),
+        difNote = function() private$.items[["difNote"]],
+        outputNode = function() private$.items[["outputNode"]],
+        outputRule = function() private$.items[["outputRule"]]),
     private = list(),
     public=list(
         initialize=function(options) {
@@ -132,8 +144,7 @@ diftreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "strobl2015",
                     "henninger2023",
                     "henninger2025",
-                    "bjorner1998",
-                    "zeileis2026"),
+                    "bjorner1998"),
                 clearWith=list(
                     "vars",
                     "covariates",
@@ -194,6 +205,34 @@ diftreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "purification",
                     "pruneNegligible",
                     "alpha",
+                    "pAdj")))
+            self$add(jmvcore::Output$new(
+                options=options,
+                name="outputNode",
+                title="Terminal node",
+                varTitle="tree_node",
+                varDescription="Terminal node of the DIF tree that the respondent ends in, empty for respondents left out for a missing covariate or item response. From the easyRasch2jmv Tree-Based DIF analysis.\n",
+                measureType="nominal",
+                clearWith=list(
+                    "vars",
+                    "covariates",
+                    "purification",
+                    "pruneNegligible",
+                    "alpha",
+                    "pAdj")))
+            self$add(jmvcore::Output$new(
+                options=options,
+                name="outputRule",
+                title="Node rule",
+                varTitle="tree_rule",
+                varDescription="The covariate splits that lead to the respondent's terminal node, for example age > 49 & age <= 62, empty for respondents left out for a missing covariate or item response. From the easyRasch2jmv Tree-Based DIF analysis.\n",
+                measureType="nominal",
+                clearWith=list(
+                    "vars",
+                    "covariates",
+                    "purification",
+                    "pruneNegligible",
+                    "alpha",
                     "pAdj")))}))
 
 diftreeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -214,7 +253,7 @@ diftreeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 pause = NULL,
                 completeWhenFilled = FALSE,
                 requiresMissings = FALSE,
-                weightsSupport = 'auto')
+                weightsSupport = 'none')
         }))
 
 #' Tree-Based DIF
@@ -241,9 +280,13 @@ diftreeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' educational testing, not values calibrated to the sample and
 #' items at hand (in contrast to the simulation-based cutoffs used
 #' elsewhere in this module), so the classification is best read as
-#' a rough magnitude guide. For a sample-calibrated partial-gamma
-#' DIF test with a pre-specified grouping, use the Partial Gamma
-#' DIF analysis with simulation-based cutoffs.
+#' a rough magnitude guide. For DIF tests with a pre-specified
+#' grouping, use the DIF Tests (LR and Anchored) analysis.
+#' 
+#' The terminal node of each respondent, and the splits that lead to
+#' it, can be saved to the dataset. A split can then be followed up
+#' with DIF Tests (LR and Anchored) or DIF Impact, choosing the two
+#' nodes to compare.
 #' 
 #' The analysis is deterministic (no simulation). Results are
 #' identical to easyRasch2::RMdifTree().
@@ -261,6 +304,8 @@ diftreeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$treePlot} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$difTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$difNote} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$outputNode} \tab \tab \tab \tab \tab an output \cr
+#'   \code{results$outputRule} \tab \tab \tab \tab \tab an output \cr
 #' }
 #'
 #' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
@@ -274,10 +319,10 @@ diftree <- function(
     data,
     vars,
     covariates,
-    purification = FALSE,
+    purification = TRUE,
     pruneNegligible = FALSE,
     alpha = 0.05,
-    pAdj = "none",
+    pAdj = "fdr",
     showSE = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))

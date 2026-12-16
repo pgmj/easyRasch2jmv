@@ -3,6 +3,8 @@ locdepgammaClass <- R6::R6Class(
   "locdepgammaClass",
   inherit = locdepgammaBase,
   private = list(
+    # Westfall-Young attrition message from the last package call, or NULL.
+    .wyNote = NULL,
 
     # ---------------------------------------------------------------------
     # .init -- pre-create the table rows so both tables render their full
@@ -192,42 +194,24 @@ locdepgammaClass <- R6::R6Class(
     # a list of data.frames.
     # ---------------------------------------------------------------------
     .pairResults = function(df, cutoff_res, use_pvalues) {
-      result_list <- suppressWarnings(suppressMessages(
+      # The package says when the Westfall-Young step-down had to leave
+      # out more than 5% of the simulated datasets (those in which some
+      # pair's gamma could not be computed), which also raises the
+      # smallest attainable corrected p-value. jamovi does not show messages,
+      # so it is kept and restated as a footnote.
+      run <- quiet_keep_messages(
         easyRasch2::RMlocdepGamma(
           df,
           cutoff = cutoff_res,
           p_value = use_pvalues,
           correction = self$options$correction,
           output = "dataframe"
-        )
-      ))
-      result_list <- list(result_list$direction1, result_list$direction2)
-
-      # The bundled easyRasch2 release omits the se / lower / upper (95%
-      # Wald CI) columns from the dataframe output (added in a later
-      # version); when absent, source them from the same underlying
-      # iarm::partgam_LD() call and join by pair, so the values are
-      # identical by construction. iarm's console output is sunk; the
-      # finally handler guarantees the sink is removed exactly once.
-      if (!"se" %in% names(result_list[[1L]])) {
-        sink(nullfile())
-        pgam_raw <- tryCatch(
-          iarm::partgam_LD(as.data.frame(df)),
-          finally = sink()
-        )
-        for (idx in seq_along(result_list)) {
-          d   <- result_list[[idx]]
-          raw <- pgam_raw[[idx]]
-          key_d   <- paste(d$Item1, d$Item2, sep = "___")
-          key_raw <- paste(as.character(raw$Item1),
-                           as.character(raw$Item2), sep = "___")
-          m <- match(key_d, key_raw)
-          d$se    <- as.numeric(raw$se)[m]
-          d$lower <- as.numeric(raw$lower)[m]
-          d$upper <- as.numeric(raw$upper)[m]
-          result_list[[idx]] <- d
-        }
-      }
+        ),
+        pattern = "^The Westfall-Young correction"
+      )
+      private$.wyNote <- if (length(run$messages) > 0L)
+        paste(run$messages, collapse = " ") else NULL
+      result_list <- list(run$value$direction1, run$value$direction2)
 
       # Non-finite gammas (degenerate pairs) display as empty cells
       for (idx in seq_along(result_list)) {
@@ -300,9 +284,9 @@ locdepgammaClass <- R6::R6Class(
           )
           # Without a cutoff object the package returns no flag, so the
           # asymptotic rule (BH-adjusted p < .05) is applied here, as in
-          # the Partial Gamma DIF and item-restscore analyses.
+          # the item-restscore analysis.
           flag <- if (!is.null(cutoff_res)) {
-            isTRUE(d$flagged[i])
+            isTRUE(d$Flagged[i])
           } else {
             isTRUE(d$padj_bh[i] < 0.05)
           }
@@ -386,7 +370,10 @@ locdepgammaClass <- R6::R6Class(
             " item pairs using ",
             correction_label(self$options$correction), "."
           ))
+          # NULL removes a note left over from an earlier run.
+          table$setNote("wy", private$.wyNote)
         } else {
+          table$setNote("wy", NULL)
           table$setNote("flag", paste0(
             "Expected range = ", cutoff_res$hdci_width * 100, "% HDCI ",
             "of partial gamma values simulated under the fitted ",
@@ -441,7 +428,11 @@ locdepgammaClass <- R6::R6Class(
           " simulation iterations (", cutoff_res$hdci_width * 100,
           "% HDCI); results are identical to easyRasch2::RMlocdepGamma() ",
           "and RMlocdepGammaCutoff() with the same seed.",
-          iteration_note(self$options$iterations, 400L, corrected = TRUE),
+          # With p-values the caveat carries the iteration advice, so the
+          # general recommendation would repeat it.
+          if (!use_pvalues) {
+            iteration_note(self$options$iterations, 400L, corrected = TRUE)
+          },
           iteration_attrition_note(cutoff_res$actual_iterations,
                                    self$options$iterations),
           if (!use_pvalues) {
@@ -450,7 +441,10 @@ locdepgammaClass <- R6::R6Class(
             interval_flagging_note(cutoff_res$hdci_width, total_pairs,
                                    unit = "item pairs")
           } else {
-            ""
+            pvalue_iteration_caveat(cutoff_res$actual_iterations,
+                                    correction   = self$options$correction,
+                                    unit         = "item pairs",
+                                    count_stated = TRUE)
           }
         )
       } else ""
@@ -489,6 +483,8 @@ locdepgammaClass <- R6::R6Class(
         )
       ))
       if (is.null(p)) return(FALSE)
+      p <- er2_flag_caption(p, self$options$pValues, "pairs",
+                             width_px = image$width)
 
       # Re-apply the module's theme on top of the package theme: base size
       # 15 for jamovi's 500x600 canvas, then restore the theme pieces that

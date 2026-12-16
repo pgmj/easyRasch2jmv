@@ -1,43 +1,314 @@
 ---
 name: lrdif
-title: Andersen LR-test DIF
+title: DIF Tests (LR and Anchored)
 jrs: '1.1'
 
 items:
-    - name: lrtTable
-      title: Per-group Item Locations
-      type: Table
-      rows: 0
-      refs: [easyRasch2jmv, easyRasch2, mair2007]
-      clearWith:
-          - vars
-          - difVar
-          - level
-          - cutoff
-          - sortByMaxDiff
-      columns: []
-
-    - name: lrtNote
+    - name: groupNote
       title: ''
       type: Html
       clearWith:
           - vars
           - difVar
-          - level
-          - cutoff
+          - refLevel
+          - focalLevel
 
-    - name: lrtPlot
-      title: Per-group Locations
-      type: Image
-      width: 600
-      height: 600
-      renderFun: .lrtPlot
-      visible: (showFigure)
+    - name: lrTable
+      title: Global Likelihood-Ratio Test (Andersen)
+      type: Table
+      rows: 1
+      visible: (lrTest)
+      refs: [easyRasch2jmv, easyRasch2, andersen1973]
       clearWith:
           - vars
           - difVar
-          - level
-          - confLevel
+      columns:
+          - name: chisq
+            title: χ²
+            type: number
+            format: zto
+          - name: df
+            title: df
+            type: integer
+          - name: p
+            title: p-value
+            type: number
+            format: zto,pvalue
+          - name: nTotal
+            title: N
+            type: integer
+          - name: groups
+            title: Groups
+            type: integer
+
+    - name: itemTable
+      title: Item Location Differences (Anchored)
+      type: Table
+      rows: 0
+      visible: (testItem)
+      refs: [easyRasch2jmv, easyRasch2, glas1995, raschbook]
+      clearWith:
+          - vars
+          - difVar
+          - refLevel
+          - focalLevel
+          - anchor
+          - correction
+          - seed
+          - sortByDIF
+      columns:
+          - name: item
+            title: Item
+            type: text
+          - name: dif
+            title: DIF (logits)
+            type: number
+            format: zto
+          - name: se
+            title: SE
+            type: number
+            format: zto
+            visible: (showSE)
+          - name: lower
+            title: Lower
+            type: number
+            format: zto
+            superTitle: 95% CI
+          - name: upper
+            title: Upper
+            type: number
+            format: zto
+            superTitle: 95% CI
+          - name: z
+            title: z
+            type: number
+            format: zto
+            visible: (showSE)
+          - name: p
+            title: p-value
+            type: number
+            format: zto,pvalue
+          - name: padj
+            title: Adj. p-value
+            type: number
+            format: zto,pvalue
+          - name: flagged
+            title: Flagged
+            type: text
+          - name: anchorRole
+            title: Anchor
+            type: text
+          - name: inclusion
+            title: Inclusion
+            type: number
+            format: zto
+            visible: (anchor:forward)
+
+    - name: thresholdTable
+      title: Threshold Location Differences (Anchored)
+      type: Table
+      rows: 0
+      visible: (testThreshold)
+      refs: [easyRasch2jmv, easyRasch2, glas1995]
+      clearWith:
+          - vars
+          - difVar
+          - refLevel
+          - focalLevel
+          - anchor
+          - correction
+          - seed
+          - sortByDIF
+      columns:
+          - name: item
+            title: Item
+            type: text
+            combineBelow: true
+          - name: threshold
+            title: Threshold
+            type: text
+          - name: dif
+            title: DIF (logits)
+            type: number
+            format: zto
+          - name: se
+            title: SE
+            type: number
+            format: zto
+            visible: (showSE)
+          - name: lower
+            title: Lower
+            type: number
+            format: zto
+            superTitle: 95% CI
+          - name: upper
+            title: Upper
+            type: number
+            format: zto
+            superTitle: 95% CI
+          - name: z
+            title: z
+            type: number
+            format: zto
+            visible: (showSE)
+          - name: p
+            title: p-value
+            type: number
+            format: zto,pvalue
+          - name: padj
+            title: Adj. p-value
+            type: number
+            format: zto,pvalue
+          - name: flagged
+            title: Flagged
+            type: text
+          - name: anchorRole
+            title: Anchor
+            type: text
+          - name: inclusion
+            title: Inclusion
+            type: number
+            format: zto
+            visible: (anchor:forward)
+
+    - name: spacingTable
+      title: Threshold Spacing Differences
+      type: Table
+      rows: 0
+      visible: (testSpacing)
+      refs: [easyRasch2jmv, easyRasch2, glas1995]
+      clearWith:
+          - vars
+          - difVar
+          - refLevel
+          - focalLevel
+          - correction
+          - seed
+          - sortByDIF
+      columns:
+          - name: item
+            title: Item
+            type: text
+          - name: chisq
+            title: χ²
+            type: number
+            format: zto
+          - name: df
+            title: df
+            type: integer
+          - name: p
+            title: p-value
+            type: number
+            format: zto,pvalue
+          - name: padj
+            title: Adj. p-value
+            type: number
+            format: zto,pvalue
+          - name: flagged
+            title: Flagged
+            type: text
+          - name: maxSpacingDiff
+            title: Largest spacing difference
+            type: number
+            format: zto
+
+    # Hidden cache of the package results (see reliability.r.yaml for why
+    # clearWith must be listed). It names what the fits depend on and
+    # leaves out sortByDIF, showSE and the plot options, so those do not
+    # refit.
+    - name: difCache
+      title: ''
+      type: Html
+      visible: false
+      clearWith:
+          - vars
+          - difVar
+          - refLevel
+          - focalLevel
+          - anchor
+          - correction
+          - seed
+
+    - name: itemPlot
+      title: Item Location Differences
+      type: Image
+      width: 600
+      height: 500
+      renderFun: .itemPlot
+      visible: (showDiffPlot && testItem)
+      clearWith:
+          - vars
+          - difVar
+          - refLevel
+          - focalLevel
+          - anchor
+          - correction
+          - seed
+
+    - name: thresholdPlot
+      title: Threshold Location Differences
+      type: Image
+      width: 600
+      height: 700
+      renderFun: .thresholdPlot
+      visible: (showDiffPlot && testThreshold)
+      clearWith:
+          - vars
+          - difVar
+          - refLevel
+          - focalLevel
+          - anchor
+          - correction
+          - seed
+
+    - name: spacingPlot
+      title: Threshold Spacing Differences
+      type: Image
+      width: 600
+      height: 700
+      renderFun: .spacingPlot
+      visible: (showDiffPlot && testSpacing)
+      clearWith:
+          - vars
+          - difVar
+          - refLevel
+          - focalLevel
+          - anchor
+          - correction
+          - seed
+
+    - name: spacingGroupsPlot
+      title: Threshold Distances by Group
+      type: Image
+      width: 600
+      height: 700
+      renderFun: .spacingGroupsPlot
+      visible: (showSpacingGroups && testSpacing)
+      clearWith:
+          - vars
+          - difVar
+          - refLevel
+          - focalLevel
+          - anchor
+          - correction
+          - seed
+
+    - name: criterionPlot
+      title: Anchor Point Criterion (Gini Index)
+      type: Image
+      width: 600
+      height: 500
+      renderFun: .criterionPlot
+      visible: (showCriterion)
+      refs: [strobl2021]
+      clearWith:
+          - vars
+          - difVar
+          - refLevel
+          - focalLevel
+          - anchor
+          - correction
+          - seed
 
     - name: tileplot
       title: Response Distribution by DIF Group

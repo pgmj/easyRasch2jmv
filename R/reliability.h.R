@@ -233,8 +233,7 @@ reliabilityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     "green1984",
                     "chalmers2012",
                     "bignardi2025",
-                    "mislevy1991",
-                    "kay2025"),
+                    "mislevy1991"),
                 clearWith=list(
                     "vars",
                     "estim",

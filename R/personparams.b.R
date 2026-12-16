@@ -299,7 +299,8 @@ personparamsClass <- R6::R6Class(
 
       s <- image$state
       pct <- function(k) sprintf("%.1f", 100 * k / s$n_used)
-      caption_text <- er2_caption(paste0(
+      caption_text <- er2_caption(
+        width = er2_caption_chars(image$width), paste0(
         s$method, " estimates for n = ", s$n_used, " respondents. ",
         "Minimum score: n = ", s$n_exmin, " (", pct(s$n_exmin), "%); ",
         "maximum score: n = ", s$n_exmax, " (", pct(s$n_exmax), "%)."
@@ -338,7 +339,8 @@ personparamsClass <- R6::R6Class(
       # Drop boundary rows where SE is NA so the figure stays clean
       d <- d[is.finite(d$logit_score) & !is.na(d$logit_se), , drop = FALSE]
 
-      caption_text <- er2_caption(paste0(
+      caption_text <- er2_caption(
+        width = er2_caption_chars(image$width), paste0(
         if (state$method == "WLE") {
           "Warm's WLE (CML, psychotools)."
         } else {

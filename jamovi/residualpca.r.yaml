@@ -8,7 +8,7 @@ items:
       title: Eigenvalues of Residual PCA
       type: Table
       rows: 0
-      refs: [easyRasch2jmv, chou2010, mair2007]
+      refs: [easyRasch2jmv, easyRasch2, chou2010, warm1989]
       clearWith:
           - vars
           - nComponents

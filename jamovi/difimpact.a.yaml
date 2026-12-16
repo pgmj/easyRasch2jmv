@@ -1,0 +1,167 @@
+---
+name: difimpact
+title: DIF Impact
+menuGroup: easyRasch2jmv
+menuSubgroup: DIF
+version: '1.0.0'
+jas: '1.2'
+
+description:
+    main: |
+        The practical size of DIF in given items, usually those flagged by
+        DIF Tests. A DIF test that is significant says that DIF exists, not
+        that it matters. This analysis compares two ways of
+        scoring: keep, where everyone is scored with one set of item
+        parameters, and split, where the DIF items get a uniform shift in
+        the focal group and the other items link the groups (both fitted by
+        conditional maximum likelihood).
+        The impact is the bias in the group difference from keeping the
+        items, for the raw sum score and the mean WLE (Warm, 1989), in the
+        estimator's units, as a percentage of the group difference, as a
+        standardised mean difference, and in units of the SE of the group
+        difference. Optional tables give the impact of each item, the local
+        bias (how far a person is shifted at the same latent value), the
+        classification rates at a cut, and a projection to a target
+        population with other group sizes. With a compare variable, the
+        DIF is still estimated between the DIF groups, but the impact
+        refers to the difference between two other groups, for example two
+        clinics when the DIF is by gender.
+        Intervals come from per-person influence values and the delta
+        method, and covered close to 95% in simulations. No cutoff or
+        verdict is given: the size of the impact is what to judge.
+        Respondents with missing responses are left out. Results are
+        identical to easyRasch2::RMdifImpact().
+
+options:
+    - name: data
+      type: Data
+
+    - name: vars
+      title: Items
+      type: Variables
+      suggested:
+        - continuous
+        - ordinal
+      permitted:
+        - numeric
+      rejectInf: true
+
+    - name: difItems
+      title: Items with DIF
+      type: Variables
+      suggested:
+        - continuous
+        - ordinal
+      permitted:
+        - numeric
+      rejectInf: true
+
+    - name: difVar
+      title: DIF Variable
+      type: Variable
+      suggested:
+        - nominal
+        - ordinal
+      permitted:
+        - factor
+
+    - name: refLevel
+      title: Reference group
+      type: Level
+      variable: (difVar)
+      allowNone: true
+
+    - name: focalLevel
+      title: Focal group
+      type: Level
+      variable: (difVar)
+      allowNone: true
+
+    - name: compareVar
+      title: Compare Variable (optional)
+      type: Variable
+      default: null
+      suggested:
+        - nominal
+        - ordinal
+      permitted:
+        - factor
+
+    - name: compareRef
+      title: Compared reference group
+      type: Level
+      variable: (compareVar)
+      allowNone: true
+
+    - name: compareFocal
+      title: Compared focal group
+      type: Level
+      variable: (compareVar)
+      allowNone: true
+
+    - name: showDif
+      title: DIF shifts
+      type: Bool
+      default: true
+
+    - name: showItems
+      title: Impact of each item
+      type: Bool
+      default: false
+
+    - name: showLocal
+      title: Local bias
+      type: Bool
+      default: false
+
+    - name: showRates
+      title: Classification at a cut
+      type: Bool
+      default: false
+
+    - name: cut
+      title: Cut
+      type: Number
+      default: 0
+      min: -10
+      max: 1000
+
+    - name: cutScale
+      title: Cut scale
+      type: List
+      options:
+        - name: theta
+          title: Latent value (logits)
+        - name: sum
+          title: Raw sum score
+      default: theta
+
+    - name: showProjection
+      title: Projection to a target population
+      type: Bool
+      default: false
+
+    - name: targetRef
+      title: Size of the reference group
+      type: Integer
+      default: 1000
+      min: 2
+      max: 10000000
+
+    - name: targetFocal
+      title: Size of the focal group
+      type: Integer
+      default: 1000
+      min: 2
+      max: 10000000
+
+    - name: showSE
+      title: SE columns
+      type: Bool
+      default: false
+
+    - name: localPlot
+      title: Local bias curve
+      type: Bool
+      default: false
+...

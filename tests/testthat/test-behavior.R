@@ -155,8 +155,10 @@ test_that("iteminfit bootstrap p-values match easyRasch2 and flag on adjusted p"
   notes <- vapply(r$infitTable$notes, function(x) x$note, character(1))
   expect_true(any(grepl("adjusted p-value < 0.05", notes)))
   expect_true(any(grepl("Benjamini-Yekutieli", notes)))
-  # below the calibrated floor => the liberal-correction tier of the caveat
-  expect_match(r$cutoffNote$content, "below the calibrated floor of 400")
+  # below 400 => the reproducibility tier of the caveat; from easyRasch2
+  # 1.5.0 the correction is not called liberal at any count
+  expect_match(r$cutoffNote$content, "below the recommended 400")
+  expect_false(grepl("liberal", r$cutoffNote$content))
   # the iteration advice is given once, not by two helpers
   expect_identical(
     lengths(regmatches(r$cutoffNote$content,
@@ -280,95 +282,6 @@ test_that("itemrestscore reuses the cutoff simulation when only p-value settings
   expect_equal(r$restscoreTable$asDF$diffLow[1], true_low)
 })
 
-test_that("partgamdif reuses the cutoff simulation when only display options change", {
-  # Same state-cache pattern as iteminfit: the pgdifPlot state carries the
-  # full cutoff object; .run re-validates via sig + prepared data + DIF
-  # vector before reuse. Tampered-bound probe proves reuse/invalidation.
-  d <- dif_data()
-
-  run_seeded <- function(state, ...) {
-    opts <- er2$partgamdifOptions$new(vars = dif_items(), difVar = "dif",
-                                      computeCutoff = TRUE, iterations = 60,
-                                      seed = 42, hdciWidth = 99, ...)
-    an <- er2$partgamdifClass$new(options = opts, data = d)
-    if (!is.null(state)) an$results$pgdifPlot$setState(state)
-    an$run()
-    an$results
-  }
-
-  state <- run_seeded(NULL)$pgdifPlot$state
-  expect_false(is.null(state$sig))
-  expect_false(is.null(state$cutoff_res$item_cutoffs))
-  true_low <- state$cutoff_res$item_cutoffs$gamma_low[1]
-
-  tampered <- state
-  tampered$cutoff_res$item_cutoffs$gamma_low[1] <- -0.987654
-
-  # matching signature + tileplot toggled on -> cache reused
-  r <- run_seeded(tampered, showTileplot = TRUE)
-  expect_equal(r$pgdifTable$asDF$gammaLow[1], -0.987654)
-  expect_false(is.null(r$tileplot$state))
-
-  # stale signature -> simulation reruns (true bound restored)
-  stale <- tampered
-  stale$sig$seed <- 99L
-  r <- run_seeded(stale)
-  expect_equal(r$pgdifTable$asDF$gammaLow[1], true_low)
-})
-
-test_that("partgamdif bootstrap p-values match easyRasch2 and flag on adjusted p", {
-  # 3.3.0: pValues + correction are passed through to easyRasch2::RMdifGamma()
-  # with an explicit p_value, since the package default resolves to TRUE
-  # whenever a cutoff object is supplied (easyRasch2 1.3.1.9001).
-  d <- dif_data()
-  items <- d[, dif_items()]
-  cutoff <- suppressWarnings(suppressMessages(
-    easyRasch2::RMdifGammaCutoff(items, dif_var = d$dif, iterations = 60,
-                                 parallel = FALSE, seed = 42,
-                                 hdci_width = 0.95)))
-  for (corr in c("fwer", "fdr_bh")) {
-    pkg <- suppressWarnings(suppressMessages(
-      easyRasch2::RMdifGamma(items, dif_var = d$dif, cutoff = cutoff,
-                             p_value = TRUE, correction = corr,
-                             output = "dataframe")))
-    r <- suppressWarnings(
-      er2$partgamdif(data = d, vars = dif_items(), difVar = "dif",
-                     computeCutoff = TRUE, iterations = 60, seed = 42,
-                     hdciWidth = 95, pValues = TRUE, correction = corr))
-    tab <- r$pgdifTable$asDF
-    expect_equal(tab$gamma, pkg$gamma)
-    expect_equal(tab$pValue, pkg$p_gamma)
-    expect_equal(tab$pAdjBoot, pkg$padj_gamma)
-    flags <- ifelse(is.na(as.character(tab$flagged)), "", as.character(tab$flagged))
-    expect_identical(flags, ifelse(pkg$flagged, "beyond cutoff", ""))
-  }
-  expect_identical(r$pgdifTable$getColumn("pAdjBoot")$title,
-                   "Adj. p-value (BH)")
-  notes <- vapply(r$pgdifTable$notes, function(x) x$note, character(1))
-  expect_true(any(grepl("adjusted p-value < .05", notes, fixed = TRUE)))
-  expect_false(any(grepl("randomly", notes)))
-
-  # pValues = FALSE keeps the asymptotic BH columns and the interval rule
-  r_band <- suppressWarnings(
-    er2$partgamdif(data = d, vars = dif_items(), difVar = "dif",
-                   computeCutoff = TRUE, iterations = 60, seed = 42,
-                   hdciWidth = 95, pValues = FALSE))
-  pkg_band <- suppressWarnings(suppressMessages(
-    easyRasch2::RMdifGamma(items, dif_var = d$dif, cutoff = cutoff,
-                           p_value = FALSE, output = "dataframe")))
-  tab_band <- r_band$pgdifTable$asDF
-  expect_equal(tab_band$padjBH, pkg_band$padj_bh)
-  expect_true(all(is.na(tab_band$pValue)))
-  expect_match(r_band$cutoffNote$content, "familywise error rate")
-
-  # stale pValues = TRUE without computeCutoff runs and stays inert
-  r_off <- suppressWarnings(
-    er2$partgamdif(data = d, vars = dif_items(), difVar = "dif",
-                   pValues = TRUE))
-  expect_true(all(is.na(r_off$pgdifTable$asDF$pValue)))
-  expect_false(all(is.na(r_off$pgdifTable$asDF$padjBH)))
-})
-
 test_that("locdepq3 bootstrap p-values match easyRasch2 and flag on adjusted p", {
   d <- poly_data()
   cutoff <- suppressWarnings(suppressMessages(
@@ -391,12 +304,12 @@ test_that("locdepq3 bootstrap p-values match easyRasch2 and flag on adjusted p",
                    "Adj. p-value (FWER)")
   notes <- vapply(r$pairTable$notes, function(x) x$note, character(1))
   expect_true(any(grepl("adjusted p-value < 0.05", notes)))
-  expect_match(r$q3Note$content, "At least 1000 iterations")
+  expect_match(r$q3Note$content, "below the recommended 400")
+  expect_match(r$q3Note$content, "item pairs whose corrected p-value")
 })
 
 test_that("locdepgamma caches its simulation in the hidden simCache element", {
-  # The hidden-simCache pattern (also used by residualpca, bootrestscore,
-  # iteminfitmi): display-only option changes reuse the cached cutoff;
+  # The hidden-simCache pattern (also used by residualpca): display-only option changes reuse the cached cutoff;
   # a stale signature forces a rerun. Tampered-bound probe as usual.
   d <- poly_data()
 
@@ -521,12 +434,12 @@ test_that("person fit matches easyRasch2, aligns output rows, and flags correctl
   flg <- out_vals("outputFlagged")
   expect_length(flg, nrow(d))
   expect_true(is.na(flg[3]))                       # all-NA row -> empty cell
-  expect_identical(flg[-3], as.integer(pkg$flagged))
+  expect_identical(flg[-3], as.integer(pkg$Flagged))
   expect_identical(out_vals("outputPInfit")[-3], pkg$p_infit)
 
   tab <- an$results$summaryTable$asDF
   expect_equal(tab$value[tab$statistic == "Flagged (any statistic)"],
-               sum(pkg$flagged, na.rm = TRUE))
+               sum(pkg$Flagged, na.rm = TRUE))
   # figures read from the simCache element
   expect_false(is.null(an$results$simCache$state$grobs$infit))
 })
@@ -584,6 +497,74 @@ test_that("tree-based DIF matches easyRasch2 and explains its classification", {
     expect_true(any(grepl("rough magnitude guide", notes)))
   }
   expect_match(r$difNote$content, "identical to easyRasch2::RMdifTree")
+})
+
+test_that("tree-based DIF saves node and rule aligned with the data rows", {
+  # Output options are GUI-set (the generated wrapper ignores them), so set
+  # them on the option objects directly, as for Person Parameters.
+  d <- dif_data()
+  g <- d$dif == "B"                        # DIF in I1, so the tree splits
+  d$I1[g] <- pmin(d$I1[g] + 1L, max(d$I1))
+  d$dif[c(3, 10)] <- NA                    # left out by the tree
+  opts <- er2$diftreeOptions$new(vars = dif_items(), covariates = "dif")
+  for (o in c("outputNode", "outputRule")) {
+    opt_obj <- opts$option(o)
+    opt_obj$value <- list(value = TRUE)
+  }
+  an <- er2$diftreeClass$new(options = opts, data = d)
+  suppressWarnings(an$run())
+
+  out_vals <- function(name) {
+    pv <- an$results[[name]]$.__enclos_env__$private
+    get(".values", envir = pv)[[1]]
+  }
+  pkg <- suppressMessages(suppressWarnings(easyRasch2::RMdifTree(
+    d[dif_items()], covariates = d["dif"], output = "list")))$membership
+
+  node <- out_vals("outputNode")
+  expect_length(node, nrow(d))
+  expect_identical(node, as.integer(pkg$Node))
+  expect_identical(out_vals("outputRule"), as.character(pkg$Rule))
+  expect_true(all(is.na(node[c(3, 10)])))
+  expect_false(anyNA(node[-c(3, 10)]))
+  expect_setequal(unique(out_vals("outputRule")[-c(3, 10)]),
+                  c("dif = A", "dif = B"))
+})
+
+test_that("tree-based DIF defaults follow RMdifTree() (purification, FDR)", {
+  # Module 4.0.0 (plan B4): defaults changed to iterative purification and
+  # Benjamini-Hochberg, as in easyRasch2 1.5.0.
+  o <- er2$diftreeOptions$new()
+  expect_true(o$purification)
+  expect_identical(o$pAdj, "fdr")
+  f <- formals(easyRasch2::RMdifTree)
+  expect_identical(eval(f$purification)[1], "iterative")
+  expect_identical(eval(f$p_adj)[1], "fdr")
+
+  # PHQ-9 by gender splits (the simulated DIF data does not), so the
+  # classification and notes are exercised. Old vs new defaults differ:
+  # q2 C -> B and q5 B -> A.
+  p <- easyRasch2::phq9
+  it <- paste0("q", 1:9)
+  run <- function(...) suppressWarnings(do.call(er2$diftree, list(
+    data = p, vars = it, covariates = "gender", ...)))
+  pkg <- function(...) suppressMessages(suppressWarnings(
+    easyRasch2::RMdifTree(p[it], covariates = p["gender"],
+                          output = "dataframe", ...)))
+  new <- run()
+  expect_identical(as.character(new$difTable$asDF$class), pkg()$Class)
+  old <- run(purification = FALSE, pAdj = "none")
+  expect_identical(as.character(old$difTable$asDF$class),
+                   pkg(purification = "none", p_adj = "none")$Class)
+  expect_false(identical(as.character(new$difTable$asDF$class),
+                         as.character(old$difTable$asDF$class)))
+  notes_of <- function(r) vapply(r$difTable$notes, function(x) x$note,
+                                 character(1))
+  expect_true(any(grepl("not adjusted for multiple testing",
+                        notes_of(old))))
+  expect_true(any(grepl("Henninger et al., 2025", notes_of(old),
+                        fixed = TRUE)))
+  expect_true(any(grepl("Benjamini-Hochberg FDR", notes_of(new))))
 })
 
 test_that("locdepgamma keeps its asymptotic columns on the interval branch", {
@@ -660,7 +641,7 @@ test_that("locdepgamma bootstrap p-values match easyRasch2 and flag on adjusted 
   expect_equal(t1$pValue, pk$p_gamma)
   expect_equal(t1$pAdjusted, pk$padj_gamma)
   expect_equal(t1$gammaPair, pk$gamma_pair)
-  expect_identical(!is.na(t1$flagged) & t1$flagged == "beyond cutoff", pk$flagged)
+  expect_identical(!is.na(t1$flagged) & t1$flagged == "beyond cutoff", pk$Flagged)
 
   # the significance filter follows the adjusted p in force
   rs <- suppressWarnings(suppressMessages(
@@ -745,6 +726,20 @@ test_that("the reliability curve is off by default and reports Green when on", {
   # Green's subtractive coefficient is the lower of the two.
   expect_lt(ct$value[grepl("Green", ct$metric)],
             ct$value[ct$metric == "Marginal (curve mean)"])
+})
+
+test_that("the bootstrap band note is removed when nothing was dropped", {
+  # Regression (code review 2026-12-15, I3): curveTable is not cleared by
+  # the band options, so a note from an earlier band stays unless the run
+  # removes it. The stale note is planted before the run to stand in for
+  # the earlier run.
+  d <- poly_data()
+  opts <- er2$reliabilityOptions$new(vars = names(d), showCurve = TRUE)
+  an <- er2$reliabilityClass$new(options = opts, data = d)
+  an$init()
+  an$results$curveTable$setNote("banddrop", "Bootstrap band: stale.")
+  suppressWarnings(an$run())
+  expect_null(an$results$curveTable$notes$banddrop)
 })
 
 test_that("a reliability benchmark adds a row and names the theta range", {
@@ -891,7 +886,7 @@ test_that("hidden cache elements declare a clearWith that outlives display toggl
   # The retest simulation has its own dependencies and does not share the
   # enumeration's: alpha and direction cannot move it.
   expect_true(all(c("retestIter", "retestBoot") %in% cw(chg$retestCache)))
-  expect_false(any(c("alpha", "direction", "conditionalCrit") %in%
+  expect_false(any(c("alpha", "direction", "critical") %in%
                      cw(chg$retestCache)))
   # The bootstrap's own options matter only with the bootstrap on, so they
   # are gated in the signature instead. Listed here, they would clear the
@@ -1021,18 +1016,6 @@ test_that("asymptotic p-value columns are hidden when bootstrap p-values replace
   d <- dif_data()
   vis <- function(res, tab, col) res[[tab]]$getColumn(col)$visible
 
-  boot <- suppressWarnings(
-    er2$partgamdif(data = d, vars = dif_items(), difVar = "dif",
-                   computeCutoff = TRUE, iterations = 60, seed = 42))
-  expect_false(vis(boot, "pgdifTable", "padjBH"))
-  expect_true(vis(boot, "pgdifTable", "pAdjBoot"))
-  band <- suppressWarnings(
-    er2$partgamdif(data = d, vars = dif_items(), difVar = "dif",
-                   computeCutoff = TRUE, iterations = 60, seed = 42,
-                   pValues = FALSE))
-  expect_true(vis(band, "pgdifTable", "padjBH"))
-  expect_false(vis(band, "pgdifTable", "pAdjBoot"))
-
   p <- poly_data()
   rs <- suppressWarnings(
     er2$itemrestscore(data = p, vars = names(p), computeCutoff = TRUE,
@@ -1055,7 +1038,6 @@ test_that("a failed simulation shows the asymptotic output, not empty simulation
   # (set_columns_visible()), not the options.
   fail <- function(...) stop("forced failure")
   testthat::local_mocked_bindings(
-    RMdifGammaCutoff = fail,
     RMitemRestscoreCutoff = fail,
     RMitemInfitCutoff = fail,
     RMlocdepGammaCutoff = fail,
@@ -1064,19 +1046,6 @@ test_that("a failed simulation shows the asymptotic output, not empty simulation
     .package = "easyRasch2"
   )
   vis <- function(res, tab, col) res[[tab]]$getColumn(col)$visible
-
-  d <- dif_data()
-  dif <- suppressWarnings(
-    er2$partgamdif(data = d, vars = dif_items(), difVar = "dif",
-                   computeCutoff = TRUE, iterations = 60, seed = 42))
-  expect_true(vis(dif, "pgdifTable", "padjBH"))
-  expect_true(vis(dif, "pgdifTable", "flagged"))
-  for (cl in c("gammaLow", "gammaHigh", "pValue", "pAdjBoot")) {
-    expect_false(vis(dif, "pgdifTable", cl), info = cl)
-  }
-  expect_false(dif$pgdifPlot$visible)
-  expect_false(all(is.na(dif$pgdifTable$asDF$padjBH)))
-  expect_no_match(dif$cutoffNote$content, "forced failure")
 
   p <- poly_data()
   rs <- suppressWarnings(
@@ -1121,7 +1090,6 @@ test_that("a failed simulation is reported in a notice at the top of the analysi
   # jmvcore Notice rather than a sentence in the Html note.
   fail <- function(...) stop("forced failure")
   testthat::local_mocked_bindings(
-    RMdifGammaCutoff = fail,
     RMitemRestscoreCutoff = fail,
     RMitemInfitCutoff = fail,
     RMlocdepGammaCutoff = fail,
@@ -1139,8 +1107,6 @@ test_that("a failed simulation is reported in a notice at the top of the analysi
   d <- dif_data()
   p <- poly_data()
   runs <- list(
-    partgamdif = er2$partgamdif(data = d, vars = dif_items(), difVar = "dif",
-                                computeCutoff = TRUE, iterations = 60),
     itemrestscore = er2$itemrestscore(data = p, vars = names(p),
                                       computeCutoff = TRUE, iterations = 60),
     iteminfit = er2$iteminfit(data = p, vars = names(p),
@@ -1181,24 +1147,8 @@ test_that("a failed simulation is reported in a notice at the top of the analysi
 })
 
 test_that("Flagged columns say beyond cutoff, also on the asymptotic path", {
-  # "TRUE" replaced by "beyond cutoff", and the partial gamma stars column
-  # replaced by Flagged on the asymptotic path (BH-adjusted p < .05).
-  d <- dif_data()
-  items <- d[dif_items()]
-  dif <- suppressWarnings(
-    er2$partgamdif(data = d, vars = dif_items(), difVar = "dif"))
-  pkg <- suppressWarnings(suppressMessages(
-    easyRasch2::RMdifGamma(items, dif_var = d$dif, output = "dataframe")))
-  tab <- dif$pgdifTable$asDF
-  expect_true(dif$pgdifTable$getColumn("flagged")$visible)
-  expect_false("sig" %in% names(tab))
-  flags <- ifelse(is.na(tab$flagged), "", tab$flagged)
-  expect_identical(flags, ifelse(!is.na(pkg$padj_bh) & pkg$padj_bh < 0.05,
-                                 "beyond cutoff", ""))
-  notes <- vapply(dif$pgdifTable$notes, function(x) x$note, character(1))
-  expect_true(any(grepl("Flagged 'beyond cutoff' when the adjusted p-value < .05",
-                        notes, fixed = TRUE)))
-
+  # "TRUE" replaced by "beyond cutoff" (Partial Gamma DIF, which also had
+  # this check, was removed in module 4.0.0).
   p <- poly_data()
   ld <- suppressWarnings(er2$locdepgamma(data = p, vars = names(p)))
   pk <- suppressWarnings(suppressMessages(
@@ -1221,5 +1171,263 @@ test_that("Flagged columns say beyond cutoff, also on the asymptotic path", {
         expect_false(any(tb$asDF$flagged %in% c("TRUE", "FALSE")))
       }
     }
+  }
+})
+
+test_that("iteminfitmi matches easyRasch2 on the same mids and seed", {
+  # The module runs mice() on the items and passes that mids object to
+  # RMitemInfitCutoffMI() and RMitemInfitMI(). Rebuilding the same call
+  # here must give identical pooled infit, intervals and p-values.
+  # (The wrapper reads a bare symbol passed as vars as a column name, so
+  # vars is always given as an inline call.)
+  d <- with_missing(poly_data())
+  items <- names(poly_data())
+  r <- suppressWarnings(er2$iteminfitmi(
+    data = d, vars = names(poly_data()), m = 2, maxit = 5, computeCutoff = TRUE,
+    iterations = 50, correction = "fdr_bh"))
+  tab <- r$infitTable$asDF
+
+  df <- er2$prepare_item_data(d, items)
+  imp <- suppressWarnings(mice::mice(
+    df, m = 2, maxit = 5, method = stats::setNames(rep("pmm", ncol(df)), items),
+    seed = 42, printFlag = FALSE, remove.collinear = FALSE))
+  cut <- suppressWarnings(suppressMessages(easyRasch2::RMitemInfitCutoffMI(
+    imp, iterations = 50, parallel = FALSE, seed = 42L, hdci_width = 0.95)))
+  pkg <- suppressWarnings(suppressMessages(easyRasch2::RMitemInfitMI(
+    imp, cutoff = cut, p_value = TRUE, correction = "fdr_bh",
+    output = "dataframe")))
+
+  expect_identical(tab$item, pkg$Item)
+  expect_identical(tab$infitMSQ, pkg$Infit_MSQ)
+  expect_identical(tab$infitSE, pkg$Infit_SE)
+  expect_identical(tab$infitLow, pkg$Infit_low)
+  expect_identical(tab$infitHigh, pkg$Infit_high)
+  expect_identical(tab$pValue, pkg$p_infit)
+  expect_identical(tab$pAdjusted, pkg$padj_infit)
+  flags <- ifelse(is.na(as.character(tab$misfit)), "", as.character(tab$misfit))
+  expect_identical(flags, pkg$Flagged)
+  expect_identical(r$infitTable$getColumn("pAdjusted")$title,
+                   er2$padjusted_title("fdr_bh"))
+})
+
+test_that("iteminfitmi p-value columns follow pValues and computeCutoff", {
+  d <- with_missing(poly_data())
+  items <- names(poly_data())
+  vis <- function(r, col) r$infitTable$getColumn(col)$visible
+  on <- suppressWarnings(er2$iteminfitmi(
+    data = d, vars = names(poly_data()), m = 2, maxit = 5, computeCutoff = TRUE,
+    iterations = 50))
+  expect_true(vis(on, "pValue"))
+  off <- suppressWarnings(er2$iteminfitmi(
+    data = d, vars = names(poly_data()), m = 2, maxit = 5, computeCutoff = TRUE,
+    iterations = 50, pValues = FALSE))
+  expect_false(vis(off, "pValue"))
+  expect_true(vis(off, "infitLow"))
+  notes <- vapply(off$infitTable$notes, function(x) x$note, character(1))
+  expect_true(any(grepl("below the expected range = overfit", notes)))
+  # a stale pValues = TRUE under an unticked computeCutoff shows nothing
+  none <- suppressWarnings(er2$iteminfitmi(
+    data = d, vars = names(poly_data()), m = 2, maxit = 5, computeCutoff = FALSE))
+  expect_false(vis(none, "pValue"))
+  expect_match(none$imputationNote$content, "Enable <i>Simulation-based cutoffs</i>")
+})
+
+test_that("iteminfitmi reuses the cached simulation for display options", {
+  # The simulation is cached in the plot state; pValues, correction and
+  # the sort order must not rerun it. Tampered-bound probe: a reused
+  # cache shows the tampered bound, a stale signature recomputes it.
+  d <- with_missing(poly_data())
+  items <- names(poly_data())
+  run_seeded <- function(state, ...) {
+    opts <- er2$iteminfitmiOptions$new(vars = items, m = 2, maxit = 5,
+                                       computeCutoff = TRUE,
+                                       iterations = 50, ...)
+    an <- er2$iteminfitmiClass$new(options = opts, data = d)
+    if (!is.null(state)) an$results$infitPlot$setState(state)
+    suppressWarnings(an$run())
+    an$results
+  }
+  state <- run_seeded(NULL)$infitPlot$state
+  expect_false(is.null(state$sig))
+  item1 <- state$cutoff_res$item_cutoffs$Item[1]
+  true_low <- state$cutoff_res$item_cutoffs$infit_low[1]
+
+  tampered <- state
+  tampered$cutoff_res$item_cutoffs$infit_low[1] <- 0.1234
+  # Intervals in the table come from the cutoff object via RMitemInfitMI()
+  r <- run_seeded(tampered, correction = "fdr_by", sortByInfit = TRUE)
+  tab <- r$infitTable$asDF
+  expect_equal(tab$infitLow[tab$item == item1], 0.1234)
+
+  stale <- tampered
+  stale$sig$maxit <- 6L
+  r <- run_seeded(stale)
+  tab <- r$infitTable$asDF
+  expect_equal(tab$infitLow[tab$item == item1], true_low)
+})
+
+# ---------------------------------------------------------------------------
+# DIF Tests (LR and Anchored), module 4.0.0
+# ---------------------------------------------------------------------------
+
+dif_anchor_pkg <- function(d, level, ...) {
+  suppressMessages(easyRasch2::RMdifAnchor(
+    d[dif_items()], dif_var = d$dif, level = level, output = "dataframe", ...))
+}
+
+test_that("lrdif tables equal RMdifAnchor() and RMdifLR()", {
+  d <- dif_data()
+  r <- suppressWarnings(er2$lrdif(
+    data = d, vars = dif_items(), difVar = "dif",
+    testThreshold = TRUE, testSpacing = TRUE, lrTest = TRUE, refLevel = NULL, focalLevel = NULL))
+  it <- r$itemTable$asDF
+  pk <- dif_anchor_pkg(d, "item")
+  expect_identical(it$item, pk$Item)
+  for (col in c("dif", "lower", "upper", "p", "padj")) {
+    expect_identical(it[[col]], pk[[c(dif = "DIF", lower = "lower",
+      upper = "upper", p = "p", padj = "padj")[[col]]]], info = col)
+  }
+  expect_identical(it$inclusion, pk$Inclusion)
+  expect_identical(ifelse(is.na(it$flagged), "", it$flagged),
+                   ifelse(pk$Flagged, "beyond cutoff", ""))
+  th <- r$thresholdTable$asDF
+  pt <- dif_anchor_pkg(d, "threshold")
+  expect_identical(th$dif, pt$DIF)
+  expect_identical(th$padj, pt$padj)
+  sp <- r$spacingTable$asDF
+  ps <- dif_anchor_pkg(d, "spacing")
+  expect_identical(sp$chisq, ps$Chisq)
+  expect_identical(sp$padj, ps$padj)
+  lr <- suppressMessages(easyRasch2::RMdifLR(d[dif_items()], dif_var = d$dif,
+                                             output = "dataframe"))
+  expect_identical(r$lrTable$asDF$chisq, lr$Chisq)
+  expect_identical(r$lrTable$asDF$p, lr$p)
+})
+
+test_that("lrdif: reference group, correction titles and anchor columns", {
+  d <- dif_data()
+  r <- suppressWarnings(er2$lrdif(
+    data = d, vars = dif_items(), difVar = "dif", refLevel = "B",
+    anchor = "gini", correction = "holm", showSE = TRUE, focalLevel = NULL))
+  pk <- dif_anchor_pkg(d, "item", reference = "B", anchor = "gini",
+                       correction = "holm")
+  expect_identical(r$itemTable$asDF$dif, pk$DIF)
+  expect_identical(r$itemTable$getColumn("padj")$title, "Adj. p-value (Holm)")
+  expect_false(r$itemTable$getColumn("inclusion")$visible)
+  expect_true(r$itemTable$getColumn("se")$visible)
+  expect_true(all(c("strobl2021", "holm1979") %in% r$itemTable$getRefs()))
+  notes <- vapply(r$itemTable$notes, function(x) x$note, character(1))
+  expect_true(any(grepl("A minus B (reference)", notes, fixed = TRUE)))
+  expect_true(any(grepl("Gini anchor point", notes, fixed = TRUE)))
+  # No R syntax in the notes
+  expect_false(any(grepl("anchor = |`seed`|RMplotTile", notes)))
+
+  r2 <- suppressWarnings(er2$lrdif(
+    data = d, vars = dif_items(), difVar = "dif", refLevel = NULL, focalLevel = NULL))
+  expect_true(r2$itemTable$getColumn("inclusion")$visible)
+  expect_false(r2$itemTable$getColumn("se")$visible)
+})
+
+test_that("lrdif: two of three groups for anchored tests, all for LR", {
+  d <- dif_data()
+  set.seed(1)
+  d$grp <- factor(sample(c("A", "B", "C"), nrow(d), TRUE))
+  r <- suppressWarnings(er2$lrdif(
+    data = d, vars = dif_items(), difVar = "grp", refLevel = "C",
+    focalLevel = "A", lrTest = TRUE))
+  two <- factor(ifelse(d$grp %in% c("A", "C"), as.character(d$grp), NA))
+  pk <- suppressMessages(easyRasch2::RMdifAnchor(
+    d[dif_items()], dif_var = two, reference = "C", output = "dataframe"))
+  expect_identical(r$itemTable$asDF$dif, pk$DIF)
+  expect_equal(r$lrTable$asDF$groups, 3L)
+  expect_match(r$groupNote$content, "are left out")
+
+  same <- suppressWarnings(er2$lrdif(
+    data = d, vars = dif_items(), difVar = "grp", refLevel = "B",
+    focalLevel = "B"))
+  expect_match(same$groupNote$content, "both")
+  expect_false(same$itemTable$visible)
+})
+
+test_that("lrdif: a failed fit is shown in its table, tile plot still drawn", {
+  d <- dif_data()
+  d$I1[d$dif == "B" & d$I1 == 2] <- 1
+  r <- suppressWarnings(er2$lrdif(
+    data = d, vars = dif_items(), difVar = "dif", lrTest = TRUE,
+    showTileplot = TRUE, refLevel = NULL, focalLevel = NULL))
+  err <- r$itemTable$.__enclos_env__$private$.error
+  expect_match(err, "I1")
+  expect_match(err, "Response distribution by DIF group", fixed = TRUE)
+  expect_false(grepl("RMplotTile", err))
+  expect_match(r$lrTable$.__enclos_env__$private$.error, "I1")
+  expect_false(is.null(r$tileplot$state))
+})
+
+test_that("lrdif: LR test survives a group whose members answered no item", {
+  # Regression (code review 2026-12-15, I1): RMdifLR() drops respondents
+  # without item responses and then the group they leave empty, so the
+  # group sizes must come from its result, not from the DIF variable.
+  d <- dif_data()
+  extra <- d[1:5, ]
+  extra[dif_items()] <- NA
+  extra$dif <- "Z"
+  d$dif <- as.character(d$dif)
+  d <- rbind(d, extra)
+  d$dif <- factor(d$dif)
+  r <- suppressWarnings(er2$lrdif(
+    data = d, vars = dif_items(), difVar = "dif", testItem = FALSE,
+    lrTest = TRUE, refLevel = NULL, focalLevel = NULL))
+  # jmvcore stores NA, not NULL, for a table without an error.
+  expect_true(is.na(r$lrTable$.__enclos_env__$private$.error))
+  expect_identical(r$lrTable$asDF$groups, 2L)
+  expect_match(r$lrTable$notes$n$note, "Groups: A (n = 146), B (n = 154).",
+               fixed = TRUE)
+  expect_match(r$lrTable$notes$n$note, "5 without item responses")
+})
+
+test_that("lrdif: sorting and plot options reuse the cached fits", {
+  d <- dif_data()
+  o <- er2$lrdifOptions$new(vars = dif_items(), difVar = "dif",
+                            testSpacing = TRUE)
+  a <- er2$lrdifClass$new(options = o, data = d)
+  suppressWarnings(a$run())
+  cached <- a$results$difCache$state
+  expect_setequal(names(cached$res), c("item", "spacing"))
+
+  # Tamper with the cached item table: a reused cache shows the tampered
+  # value, a refit would not.
+  cached$res$item$table$DIF[1] <- 99
+  o2 <- er2$lrdifOptions$new(vars = dif_items(), difVar = "dif",
+                             testSpacing = TRUE, sortByDIF = TRUE,
+                             showSE = TRUE)
+  a2 <- er2$lrdifClass$new(options = o2, data = d)
+  a2$results$difCache$setState(cached)
+  suppressWarnings(a2$run())
+  expect_identical(a2$results$itemTable$asDF$dif[1], 99)
+
+  # A changed seed is a different fit
+  o3 <- er2$lrdifOptions$new(vars = dif_items(), difVar = "dif",
+                             testSpacing = TRUE, seed = 1L)
+  a3 <- er2$lrdifClass$new(options = o3, data = d)
+  a3$results$difCache$setState(cached)
+  suppressWarnings(a3$run())
+  expect_false(99 %in% a3$results$itemTable$asDF$dif)
+})
+
+test_that("infit and restscore stop when a category is only in incomplete responses", {
+  # easyRasch2 1.5.0: the complete-case tests stop, naming the item, when
+  # an item's highest category occurs only in respondents with missing
+  # responses. The module passes the package message through.
+  d <- poly_data()
+  top <- max(d$Item1)
+  d$Item2[d$Item1 == top] <- NA
+  for (fn in c("iteminfit", "itemrestscore")) {
+    err <- tryCatch(
+      suppressWarnings(do.call(er2[[fn]], list(data = d, vars = names(d)))),
+      error = function(e) conditionMessage(e))
+    expect_type(err, "character")
+    expect_match(err, "complete cases only", info = fn)
+    expect_match(err, paste0("Item1 (category ", top, ")"), fixed = TRUE,
+                 info = fn)
   }
 })

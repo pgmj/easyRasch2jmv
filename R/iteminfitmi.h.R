@@ -7,15 +7,16 @@ iteminfitmiOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
     public = list(
         initialize = function(
             vars = NULL,
-            auxVars = NULL,
-            method = "polr",
+            method = "pmm",
             m = 5,
-            maxit = 15,
+            maxit = 5,
             seed = 42,
             sortByInfit = FALSE,
             computeCutoff = FALSE,
-            hdciWidth = 99,
-            iterations = 500, ...) {
+            hdciWidth = 95,
+            iterations = 400,
+            pValues = TRUE,
+            correction = "fwer", ...) {
 
             super$initialize(
                 package="easyRasch2jmv",
@@ -32,25 +33,14 @@ iteminfitmiOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 permitted=list(
                     "numeric"),
                 rejectInf=TRUE)
-            private$..auxVars <- jmvcore::OptionVariables$new(
-                "auxVars",
-                auxVars,
-                default=NULL,
-                suggested=list(
-                    "continuous",
-                    "ordinal",
-                    "nominal"),
-                permitted=list(
-                    "numeric",
-                    "factor"))
             private$..method <- jmvcore::OptionList$new(
                 "method",
                 method,
                 options=list(
-                    "polr",
                     "pmm",
+                    "polr",
                     "cart"),
-                default="polr")
+                default="pmm")
             private$..m <- jmvcore::OptionInteger$new(
                 "m",
                 m,
@@ -60,7 +50,7 @@ iteminfitmiOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
             private$..maxit <- jmvcore::OptionInteger$new(
                 "maxit",
                 maxit,
-                default=15,
+                default=5,
                 min=5,
                 max=100)
             private$..seed <- jmvcore::OptionInteger$new(
@@ -78,18 +68,29 @@ iteminfitmiOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
             private$..hdciWidth <- jmvcore::OptionNumber$new(
                 "hdciWidth",
                 hdciWidth,
-                default=99,
+                default=95,
                 min=50,
                 max=99.9)
             private$..iterations <- jmvcore::OptionInteger$new(
                 "iterations",
                 iterations,
-                default=500,
+                default=400,
                 min=50,
                 max=5000)
+            private$..pValues <- jmvcore::OptionBool$new(
+                "pValues",
+                pValues,
+                default=TRUE)
+            private$..correction <- jmvcore::OptionList$new(
+                "correction",
+                correction,
+                options=list(
+                    "fwer",
+                    "fdr_bh",
+                    "fdr_by"),
+                default="fwer")
 
             self$.addOption(private$..vars)
-            self$.addOption(private$..auxVars)
             self$.addOption(private$..method)
             self$.addOption(private$..m)
             self$.addOption(private$..maxit)
@@ -98,10 +99,11 @@ iteminfitmiOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
             self$.addOption(private$..computeCutoff)
             self$.addOption(private$..hdciWidth)
             self$.addOption(private$..iterations)
+            self$.addOption(private$..pValues)
+            self$.addOption(private$..correction)
         }),
     active = list(
         vars = function() private$..vars$value,
-        auxVars = function() private$..auxVars$value,
         method = function() private$..method$value,
         m = function() private$..m$value,
         maxit = function() private$..maxit$value,
@@ -109,10 +111,11 @@ iteminfitmiOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
         sortByInfit = function() private$..sortByInfit$value,
         computeCutoff = function() private$..computeCutoff$value,
         hdciWidth = function() private$..hdciWidth$value,
-        iterations = function() private$..iterations$value),
+        iterations = function() private$..iterations$value,
+        pValues = function() private$..pValues$value,
+        correction = function() private$..correction$value),
     private = list(
         ..vars = NA,
-        ..auxVars = NA,
         ..method = NA,
         ..m = NA,
         ..maxit = NA,
@@ -120,7 +123,9 @@ iteminfitmiOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
         ..sortByInfit = NA,
         ..computeCutoff = NA,
         ..hdciWidth = NA,
-        ..iterations = NA)
+        ..iterations = NA,
+        ..pValues = NA,
+        ..correction = NA)
 )
 
 iteminfitmiResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -128,7 +133,6 @@ iteminfitmiResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
     inherit = jmvcore::Group,
     active = list(
         infitTable = function() private$.items[["infitTable"]],
-        simCache = function() private$.items[["simCache"]],
         imputationNote = function() private$.items[["imputationNote"]],
         infitPlot = function() private$.items[["infitPlot"]]),
     private = list(),
@@ -153,10 +157,10 @@ iteminfitmiResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     "vanbuuren2011",
                     "zeileis2026",
                     "warm1989",
-                    "kay2025"),
+                    "ferreira2024",
+                    "raschbook"),
                 clearWith=list(
                     "vars",
-                    "auxVars",
                     "method",
                     "m",
                     "maxit",
@@ -164,6 +168,8 @@ iteminfitmiResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     "computeCutoff",
                     "hdciWidth",
                     "iterations",
+                    "pValues",
+                    "correction",
                     "sortByInfit"),
                 columns=list(
                     list(
@@ -195,6 +201,18 @@ iteminfitmiResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                         `visible`="(computeCutoff)", 
                         `superTitle`="Expected range"),
                     list(
+                        `name`="pValue", 
+                        `title`="p-value", 
+                        `type`="number", 
+                        `format`="zto,pvalue", 
+                        `visible`="(computeCutoff && pValues)"),
+                    list(
+                        `name`="pAdjusted", 
+                        `title`="Adj. p-value", 
+                        `type`="number", 
+                        `format`="zto,pvalue", 
+                        `visible`="(computeCutoff && pValues)"),
+                    list(
                         `name`="misfit", 
                         `title`="Flagged", 
                         `type`="text", 
@@ -206,44 +224,29 @@ iteminfitmiResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                         `format`="zto"))))
             self$add(jmvcore::Html$new(
                 options=options,
-                name="simCache",
-                title="",
-                visible=FALSE,
-                clearWith=list(
-                    "vars",
-                    "auxVars",
-                    "method",
-                    "m",
-                    "maxit",
-                    "seed",
-                    "computeCutoff",
-                    "hdciWidth",
-                    "iterations")))
-            self$add(jmvcore::Html$new(
-                options=options,
                 name="imputationNote",
                 title="",
                 clearWith=list(
                     "vars",
-                    "auxVars",
                     "method",
                     "m",
                     "maxit",
                     "seed",
                     "computeCutoff",
                     "hdciWidth",
-                    "iterations")))
+                    "iterations",
+                    "pValues",
+                    "correction")))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="infitPlot",
                 title="Simulated Infit MSQ Distribution",
-                width=400,
-                height=500,
+                width=500,
+                height=600,
                 renderFun=".infitPlot",
                 visible="(computeCutoff)",
                 clearWith=list(
                     "vars",
-                    "auxVars",
                     "method",
                     "m",
                     "maxit",
@@ -276,28 +279,29 @@ iteminfitmiBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' Conditional Item Infit (Multiple Imputation)
 #'
 #' Computes pooled conditional infit MSQ statistics for items with missing
-#' responses. Internally runs mice::mice() to generate \code{m} imputed
-#' datasets, then delegates the per-imputation model fitting (conditional
-#' maximum likelihood via psychotools, with WLE person estimates),
-#' conditional infit computation (iarm::out_infit()), and Rubin's-rules
-#' pooling to easyRasch2::RMitemInfitMI(). Results match RMitemInfitMI()
-#' and RMitemInfitCutoffMI() run on the same imputed datasets and seed.
+#' responses. Internally runs mice::mice() on the items to generate \code{m}
+#' imputed datasets, then delegates the per-imputation model fitting
+#' (conditional maximum likelihood via psychotools, with WLE person
+#' estimates), conditional infit computation (iarm::out_infit()), and
+#' Rubin's-rules pooling to easyRasch2::RMitemInfitMI(). Results match
+#' RMitemInfitMI() and RMitemInfitCutoffMI() run on the same imputed
+#' datasets and seed.
 #' 
-#' Imputation method defaults to 'polr' (proportional-odds logistic
-#' regression — appropriate for ordinal Likert data). 'pmm' (predictive
-#' mean matching) and 'cart' (classification and regression trees) are
-#' available as alternatives if 'polr' fails to converge. Auxiliary
-#' variables (covariates not part of the scale) can be added as predictors
-#' in the imputation model to improve plausibility of the MAR assumption.
+#' Imputation method defaults to 'pmm' (predictive mean matching), the
+#' method used in the studies behind the simulation-based p-values.
+#' 'polr' (proportional-odds logistic regression) and 'cart'
+#' (classification and regression trees) are available as alternatives.
 #' 
-#' Optionally computes simulation-based per-item cutoffs by running a
-#' parametric bootstrap on each imputed dataset and stacking the
-#' distributions, so the resulting HDCI bounds reflect both sampling and
-#' imputation uncertainty.
+#' Simulation-based cutoffs simulate datasets under the fitted model,
+#' delete the responses that are missing in the data, impute each
+#' simulated dataset again with the same mice settings and pool. The
+#' expected range and the bootstrap p-values therefore include the
+#' imputation. Items are flagged on p-values corrected for multiple
+#' comparisons (Westfall-Young by default). Because every simulated
+#' dataset is imputed again, the simulation takes minutes.
 #' 
 #' @param data .
 #' @param vars .
-#' @param auxVars .
 #' @param method .
 #' @param m .
 #' @param maxit .
@@ -306,10 +310,11 @@ iteminfitmiBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param computeCutoff .
 #' @param hdciWidth .
 #' @param iterations .
+#' @param pValues .
+#' @param correction .
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$infitTable} \tab \tab \tab \tab \tab a table \cr
-#'   \code{results$simCache} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$imputationNote} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$infitPlot} \tab \tab \tab \tab \tab an image \cr
 #' }
@@ -324,31 +329,29 @@ iteminfitmiBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 iteminfitmi <- function(
     data,
     vars,
-    auxVars = NULL,
-    method = "polr",
+    method = "pmm",
     m = 5,
-    maxit = 15,
+    maxit = 5,
     seed = 42,
     sortByInfit = FALSE,
     computeCutoff = FALSE,
-    hdciWidth = 99,
-    iterations = 500) {
+    hdciWidth = 95,
+    iterations = 400,
+    pValues = TRUE,
+    correction = "fwer") {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("iteminfitmi requires jmvcore to be installed (restart may be required)")
 
     if ( ! missing(vars)) vars <- jmvcore::resolveQuo(jmvcore::enquo(vars))
-    if ( ! missing(auxVars)) auxVars <- jmvcore::resolveQuo(jmvcore::enquo(auxVars))
     if (missing(data))
         data <- jmvcore::marshalData(
             parent.frame(),
-            `if`( ! missing(vars), vars, NULL),
-            `if`( ! missing(auxVars), auxVars, NULL))
+            `if`( ! missing(vars), vars, NULL))
 
 
     options <- iteminfitmiOptions$new(
         vars = vars,
-        auxVars = auxVars,
         method = method,
         m = m,
         maxit = maxit,
@@ -356,7 +359,9 @@ iteminfitmi <- function(
         sortByInfit = sortByInfit,
         computeCutoff = computeCutoff,
         hdciWidth = hdciWidth,
-        iterations = iterations)
+        iterations = iterations,
+        pValues = pValues,
+        correction = correction)
 
     analysis <- iteminfitmiClass$new(
         options = options,

@@ -8,7 +8,7 @@ items:
       title: Partial Gamma DIF
       type: Table
       rows: (vars)
-      refs: [easyRasch2jmv, easyRasch2, bjorner1998, henninger2024, mueller2022, zeileis2026, kay2025, johansson2026_cutoffs, ferreira2024, westfallyoung1993]
+      refs: [easyRasch2jmv, easyRasch2, bjorner1998, henninger2025, mueller2022, zeileis2026, kay2025, johansson2026_cutoffs, ferreira2024, westfallyoung1993]
       clearWith:
         - vars
         - difVar
@@ -32,23 +32,6 @@ items:
           type: number
           format: zto
           visible: (showSE)
-        - name: lower
-          title: Lower
-          type: number
-          format: zto
-          visible: (showSE)
-          superTitle: 95% CI
-        - name: upper
-          title: Upper
-          type: number
-          format: zto
-          visible: (showSE)
-          superTitle: 95% CI
-        - name: padjBH
-          title: Adj. p-value (BH)
-          type: number
-          format: zto,pvalue
-          visible: (computeCutoff == FALSE || pValues == FALSE)
         - name: gammaLow
           title: Lower
           type: number
@@ -74,6 +57,7 @@ items:
         - name: flagged
           title: Flagged
           type: text
+          visible: (computeCutoff)
 
     - name: cutoffNote
       title: ''
@@ -92,8 +76,8 @@ items:
     - name: pgdifPlot
       title: Simulated Partial Gamma Distribution
       type: Image
-      width: 400
-      height: 500
+      width: 500
+      height: 600
       renderFun: .pgDIFplot
       visible: (computeCutoff)
       clearWith:

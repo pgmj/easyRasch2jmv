@@ -6,7 +6,7 @@ test_that("iteration_note is silent above the default and shown at/below it", {
   expect_match(er2$iteration_note(60L, 250L),  "publication-ready")
 })
 
-test_that("iteration_note corrected variant names the floor and the final range", {
+test_that("iteration_note corrected variant names the minimum and the final range", {
   # `corrected` covers every analysis that flags on the Westfall-Young
   # p-value: conditional infit and, from module 3.1.0, both local
   # dependence analyses.
@@ -20,28 +20,33 @@ test_that("iteration_note corrected variant names the floor and the final range"
   expect_false(grepl("400", er2$iteration_note(100L, 200L)))
 })
 
-test_that("pvalue_iteration_caveat is two-tier when given a floor", {
-  # below the calibrated floor: the correction itself is off
-  low <- er2$pvalue_iteration_caveat(200L, floor = 400L)
-  expect_match(low, "below the calibrated floor of 400")
-  expect_match(low, "liberal")
-  # calibrated but not yet reproducible
-  mid <- er2$pvalue_iteration_caveat(400L, floor = 400L)
-  expect_match(mid, "calibrated")
-  expect_match(mid, "seed-dependent")
-  expect_false(grepl("liberal", mid))
-  # silent once high enough, with or without a floor
-  expect_identical(er2$pvalue_iteration_caveat(1000L, floor = 400L), "")
-  expect_identical(er2$pvalue_iteration_caveat(2000L), "")
+test_that("pvalue_iteration_caveat is about reproducibility, in two tiers", {
+  # From easyRasch2 1.5.0 the Westfall-Young rate is nominal at any number
+  # of iterations, so neither tier may call the correction liberal.
+  low <- er2$pvalue_iteration_caveat(200L)
+  expect_match(low, "based on 200 simulation iterations, below the recommended 400")
+  expect_match(low, "controlled at any number of iterations")
+  expect_match(low, "may change with the seed")
+  expect_false(grepl("liberal", low))
+  mid <- er2$pvalue_iteration_caveat(400L)
+  expect_match(mid, "controlled at this many iterations")
+  expect_match(mid, "can still change with the seed")
+  expect_false(grepl("liberal|below the recommended", mid))
+  # silent once high enough
+  expect_identical(er2$pvalue_iteration_caveat(1000L), "")
+  # count already stated: no repeat of the number
+  expect_false(grepl("\\b200\\b", er2$pvalue_iteration_caveat(200L, count_stated = TRUE)))
+  expect_match(er2$pvalue_iteration_caveat(200L, count_stated = TRUE),
+               "^ This is below the recommended 400\\.")
 })
 
-test_that("pvalue_iteration_caveat keeps the generic wording without a floor", {
-  # Q3 and any other analysis: the 400 floor was measured on item fit
-  # statistics, so it is not claimed for them until their own study lands.
-  msg <- er2$pvalue_iteration_caveat(200L)
-  expect_match(msg, "At least 1000 iterations")
-  expect_false(grepl("calibrated floor", msg))
-  expect_false(grepl("Johansson, 2026", msg))
+test_that("pvalue_iteration_caveat follows the correction and the unit", {
+  fdr <- er2$pvalue_iteration_caveat(200L, correction = "fdr_bh",
+                                     unit = "item pairs")
+  expect_match(fdr, "false discovery rate is controlled once")
+  expect_match(fdr, "each of the item pairs")
+  expect_match(er2$pvalue_iteration_caveat(500L, unit = "item pairs"),
+               "Flags for item pairs")
 })
 
 test_that("iteration_attrition_note explains the shortfall and the remedy", {
@@ -146,16 +151,47 @@ test_that("bidirectional_flag_note appears only with flags in both directions", 
 })
 
 test_that("pvalue_iteration_caveat with count_stated does not repeat the count", {
-  low <- er2$pvalue_iteration_caveat(200L, floor = 400L, count_stated = TRUE)
-  expect_match(low, "below the calibrated floor of 400")
+  low <- er2$pvalue_iteration_caveat(200L, count_stated = TRUE)
+  expect_match(low, "below the recommended 400")
   expect_match(low, "1000 to 2000")
   expect_false(grepl("based on", low))
-  mid <- er2$pvalue_iteration_caveat(400L, floor = 400L, count_stated = TRUE)
-  expect_match(mid, "seed-dependent")
-  expect_false(grepl("based on", mid))
-  gen <- er2$pvalue_iteration_caveat(400L, count_stated = TRUE)
-  expect_match(gen, "at least 1000")
-  expect_false(grepl("based on", gen))
-  expect_identical(
-    er2$pvalue_iteration_caveat(1000L, floor = 400L, count_stated = TRUE), "")
+  mid <- er2$pvalue_iteration_caveat(400L, count_stated = TRUE)
+  expect_match(mid, "can still change with the seed")
+  expect_false(grepl("based on|recommended 400", mid))
+  expect_identical(er2$pvalue_iteration_caveat(1000L, count_stated = TRUE), "")
+})
+
+test_that("er2_caption uses markdown hard breaks and keeps intended breaks", {
+  # A bare "\n" renders as a space under ggtext::element_markdown(), so the
+  # caption ran off the canvas as one line (fixed in module 4.0.0).
+  cap <- er2$er2_caption(paste0(
+    "First sentence about the data, long enough to need wrapping at the ",
+    "default width of ninety characters.\nSecond line."))
+  lines <- strsplit(cap, "  \n", fixed = TRUE)[[1]]
+  expect_gt(length(lines), 2L)
+  expect_false(grepl("[^ ] ?\n", gsub("  \n", "", cap, fixed = TRUE)))
+  expect_identical(lines[length(lines)], "Second line.")
+  expect_match(lines[1], "^\\*?Note\\.\\*? ")
+  expect_true(all(nchar(sub("^\\*Note\\.\\*", "Note.", lines)) <= 90L))
+})
+
+test_that("er2_flag_caption replaces the package's flag sentence", {
+  # The package caption names an R function and says flags use p-values,
+  # which is wrong in the module when p-values are off.
+  p <- ggplot2::ggplot() + ggplot2::labs(caption = paste0(
+    "*Note.* Results from 99 simulated datasets. Intervals: 66% and 95% ",
+    "HDCI of the  \nsimulated values per item, not corrected. RMitemInfit() ",
+    "flags by adjusted  \np-values by default."))
+  on  <- ggplot2::get_labs(er2$er2_flag_caption(p, TRUE, "items"))$caption
+  off <- ggplot2::get_labs(er2$er2_flag_caption(p, FALSE, "pairs"))$caption
+  for (cap in c(on, off)) {
+    expect_false(grepl("RMitemInfit()", cap, fixed = TRUE))
+    expect_false(grepl("by default", cap, fixed = TRUE))
+    expect_match(cap, "^\\*?Note\\.\\*? Results from 99")
+  }
+  flat <- function(x) gsub("  \n", " ", x, fixed = TRUE)
+  expect_match(flat(on), "Items are flagged in the table on the adjusted p-value.",
+               fixed = TRUE)
+  expect_match(flat(off), "Pairs are flagged in the table when the observed value is outside the expected range.",
+               fixed = TRUE)
 })

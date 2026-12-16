@@ -43,7 +43,7 @@ items:
       width: 600
       height: 550
       renderFun: .changePlot
-      refs: [easyRasch2jmv, easyRasch2, jacobsontruax1991, caronni2026, zumbo2026, warm1989, zeileis2026]
+      refs: [easyRasch2jmv, easyRasch2, jacobsontruax1991, caronni2026, zumbo2026, warm1989, fischer2003, zeileis2026, raschbook]
       clearWith:
           - vars1
           - vars2
@@ -54,7 +54,7 @@ items:
           - retestSd
           - alpha
           - direction
-          - conditionalCrit
+          - critical
           - estimateRetestSd
           - retestIter
           - seed
@@ -75,7 +75,7 @@ items:
           - retestSd
           - alpha
           - direction
-          - conditionalCrit
+          - critical
           - estimateRetestSd
           - retestIter
           - seed
@@ -99,7 +99,7 @@ items:
       width: 650
       height: 500
       renderFun: .critPlot
-      visible: (conditionalCrit)
+      visible: (critical:respondent)
       clearWith:
           - vars1
           - vars2
@@ -109,7 +109,7 @@ items:
           - retestSd
           - alpha
           - direction
-          - conditionalCrit
+          - critical
           - estimateRetestSd
           - retestIter
           - seed
@@ -131,7 +131,7 @@ items:
           - retestSd
           - alpha
           - direction
-          - conditionalCrit
+          - critical
           - estimateRetestSd
           - retestIter
           - seed
@@ -277,7 +277,7 @@ items:
           - retestSd
           - alpha
           - direction
-          - conditionalCrit
+          - critical
           - thetaMin
           - thetaMax
 
@@ -293,7 +293,7 @@ items:
           - retestSd
           - alpha
           - direction
-          - conditionalCrit
+          - critical
           - estimateRetestSd
 
     # Output variables written into the dataset (paired with the a.yaml
@@ -402,7 +402,7 @@ items:
           - retestSd
           - alpha
           - direction
-          - conditionalCrit
+          - critical
           - thetaMin
           - thetaMax
 
@@ -424,7 +424,7 @@ items:
           - retestSd
           - alpha
           - direction
-          - conditionalCrit
+          - critical
           - thetaMin
           - thetaMax
 ...

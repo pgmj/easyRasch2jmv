@@ -95,8 +95,7 @@ cfacutoffResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 refs=list(
                     "easyRasch2jmv",
                     "easyRasch2",
-                    "zeileis2026",
-                    "warm1989"),
+                    "rosseel2012"),
                 clearWith=list(
                     "vars",
                     "estimator",

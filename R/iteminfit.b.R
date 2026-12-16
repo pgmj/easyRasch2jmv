@@ -47,8 +47,8 @@ iteminfitClass <- R6::R6Class(
         self$results$infitTable$setNote("duplicate", dup_msg)
 
       # Respondents with no responses on any selected item are dropped up
-      # front: the bundled easyRasch2 release cannot fit all-NA rows
-      # (psychotools errors on polytomous and crashes on dichotomous data).
+      # front, so the notes can count them. easyRasch2 1.5.0 also drops
+      # them, with a message.
       n_total <- nrow(df)
       df <- df[rowSums(!is.na(df)) > 0, , drop = FALSE]
 
@@ -247,7 +247,8 @@ iteminfitClass <- R6::R6Class(
             ),
             if (use_pvalues) {
               pvalue_iteration_caveat(cutoff_res$actual_iterations,
-                                      floor = 400L, count_stated = TRUE)
+                                      correction   = self$options$correction,
+                                      count_stated = TRUE)
             } else {
               # Flagging falls back to the expected range, whose width sets
               # a familywise error rate the user has not chosen explicitly.
@@ -310,6 +311,10 @@ iteminfitClass <- R6::R6Class(
         )
       ))
       if (is.null(p)) return(FALSE)
+      # The plot exists only with a cutoff object, so pValues alone says
+      # whether the table flags on the adjusted p-value.
+      p <- er2_flag_caption(p, self$options$pValues, "items",
+                             width_px = image$width)
 
       # Re-apply the module's theme on top of the package theme: base size
       # 15 for jamovi's 500x600 canvas, then restore the theme pieces that

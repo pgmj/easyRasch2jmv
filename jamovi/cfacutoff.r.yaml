@@ -8,7 +8,7 @@ items:
       title: Observed CFA Fit vs Simulated Cutoff
       type: Table
       rows: 3
-      refs: [easyRasch2jmv, easyRasch2, zeileis2026, warm1989]
+      refs: [easyRasch2jmv, easyRasch2, rosseel2012]
       clearWith:
           - vars
           - estimator

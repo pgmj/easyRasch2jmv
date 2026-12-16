@@ -122,7 +122,7 @@ iccplotClass <- R6::R6Class(
             label_curves = "legend"
           )
         ))
-        p <- er2_bump_text(p)
+        p <- er2_bump_text(p, width_px = image$width)
         if (!isTRUE(state$show_legend)) {
           p <- p + ggplot2::theme(legend.position = "none")
         }
@@ -142,7 +142,7 @@ iccplotClass <- R6::R6Class(
         "Model-implied item characteristic curves (",
         state$model_label, ", CML via psychotools). n = ",
         state$n_total, "."
-      ))
+      ), width = er2_caption_chars(image$width))
 
       p <- ggplot2::ggplot(
         d1,

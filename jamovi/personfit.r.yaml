@@ -8,7 +8,7 @@ items:
       title: Person Fit Summary
       type: Table
       rows: 0
-      refs: [easyRasch2jmv, easyRasch2, mueller2020, sinharay2016, kreiner2011, zeileis2026, warm1989]
+      refs: [easyRasch2jmv, easyRasch2, mueller2020, sinharay2016, zeileis2026, warm1989]
       clearWith: &computeOpts
           - vars
           - statInfit

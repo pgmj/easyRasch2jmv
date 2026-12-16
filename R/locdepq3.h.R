@@ -128,8 +128,7 @@ locdepq3Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "johansson2026_cutoffs",
                     "zeileis2026",
                     "warm1989",
-                    "ferreira2024",
-                    "westfallyoung1993"),
+                    "ferreira2024"),
                 clearWith=list(
                     "vars",
                     "computeCutoff",

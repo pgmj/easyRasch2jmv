@@ -165,7 +165,7 @@ partgamdifResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "easyRasch2jmv",
                     "easyRasch2",
                     "bjorner1998",
-                    "henninger2024",
+                    "henninger2025",
                     "mueller2022",
                     "zeileis2026",
                     "kay2025",
@@ -199,26 +199,6 @@ partgamdifResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `format`="zto", 
                         `visible`="(showSE)"),
                     list(
-                        `name`="lower", 
-                        `title`="Lower", 
-                        `type`="number", 
-                        `format`="zto", 
-                        `visible`="(showSE)", 
-                        `superTitle`="95% CI"),
-                    list(
-                        `name`="upper", 
-                        `title`="Upper", 
-                        `type`="number", 
-                        `format`="zto", 
-                        `visible`="(showSE)", 
-                        `superTitle`="95% CI"),
-                    list(
-                        `name`="padjBH", 
-                        `title`="Adj. p-value (BH)", 
-                        `type`="number", 
-                        `format`="zto,pvalue", 
-                        `visible`="(computeCutoff == FALSE || pValues == FALSE)"),
-                    list(
                         `name`="gammaLow", 
                         `title`="Lower", 
                         `type`="number", 
@@ -247,7 +227,8 @@ partgamdifResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="flagged", 
                         `title`="Flagged", 
-                        `type`="text"))))
+                        `type`="text", 
+                        `visible`="(computeCutoff)"))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="cutoffNote",
@@ -266,8 +247,8 @@ partgamdifResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="pgdifPlot",
                 title="Simulated Partial Gamma Distribution",
-                width=400,
-                height=500,
+                width=500,
+                height=600,
                 renderFun=".pgDIFplot",
                 visible="(computeCutoff)",
                 clearWith=list(
@@ -328,6 +309,11 @@ partgamdifBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' and iterations. A response-distribution tileplot
 #' (easyRasch2::RMplotTile()) is available for inspecting per-group
 #' category counts. Single-core sequential processing is used.
+#' 
+#' Partial gamma is an effect size. The test of DIF comes from the
+#' simulation: without it, the table shows the coefficients and no
+#' item is flagged, since the asymptotic test rejects too often when
+#' there is no DIF.
 #' 
 #' More simulation iterations are generally recommended for
 #' publication-ready results.

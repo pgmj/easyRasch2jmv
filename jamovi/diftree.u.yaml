@@ -39,3 +39,12 @@ children:
         format: number
       - type: ComboBox
         name: pAdj
+
+  - type: CollapseBox
+    label: Save to Dataset
+    collapsed: false
+    children:
+      - type: Output
+        name: outputNode
+      - type: Output
+        name: outputRule

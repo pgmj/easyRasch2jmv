@@ -1,5 +1,5 @@
 ---
-title: Andersen LR-test DIF
+title: DIF Tests (LR and Anchored)
 name: lrdif
 jus: '3.0'
 stage: 0
@@ -27,40 +27,67 @@ children:
   - type: LayoutBox
     margin: large
     children:
+      - type: LevelSelector
+        name: refLevel
+      - type: LevelSelector
+        name: focalLevel
+
+  - type: LayoutBox
+    margin: large
+    children:
+      - type: Label
+        label: Anchored tests (two groups)
+        children:
+          - type: CheckBox
+            name: testItem
+          - type: CheckBox
+            name: testThreshold
+          - type: CheckBox
+            name: testSpacing
+      - type: Label
+        label: All groups of the DIF variable
+        children:
+          - type: CheckBox
+            name: lrTest
+
+  - type: LayoutBox
+    margin: large
+    children:
       - type: ComboBox
-        name: level
+        name: anchor
+      - type: ComboBox
+        name: correction
       - type: TextBox
-        name: cutoff
+        name: seed
         format: number
       - type: CheckBox
-        name: sortByMaxDiff
-
-  - type: LayoutBox
-    margin: large
-    children:
+        name: sortByDIF
       - type: CheckBox
-        name: showFigure
-        children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: TextBox
-                name: confLevel
-                format: number
-                suffix: "%"
+        name: showSE
 
-  - type: LayoutBox
-    margin: large
+  - type: CollapseBox
+    label: Plots
+    collapsed: true
     children:
-      - type: CheckBox
-        name: showTileplot
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
+          - type: CheckBox
+            name: showDiffPlot
+          - type: CheckBox
+            name: showCriterion
+          - type: CheckBox
+            name: showSpacingGroups
+            enable: (testSpacing)
+          - type: CheckBox
+            name: showTileplot
             children:
-              - type: TextBox
-                name: tileCutoff
-                format: number
-              - type: CheckBox
-                name: tilePercent
+              - type: LayoutBox
+                margin: large
+                children:
+                  - type: TextBox
+                    name: tileCutoff
+                    format: number
+                  - type: CheckBox
+                    name: tilePercent
 ...

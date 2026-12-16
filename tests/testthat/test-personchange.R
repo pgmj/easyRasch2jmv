@@ -13,7 +13,7 @@ test_that("the analysis runs and reports an exact critical value below 1.96", {
   crit_hi <- sm$value[sm$statistic == "Critical value (upper)"]
   crit_lo <- sm$value[sm$statistic == "Critical value (lower)"]
 
-  # The whole reason the module exposes no critical-value control: on a
+  # The whole reason the module offers no 1.96 cutoff: on a
   # six-item scale the enumerated value sits well below the normal one.
   expect_lt(crit_hi, 1.96)
   expect_gt(crit_hi, 1.4)
@@ -35,20 +35,20 @@ test_that("the pairing table lists every pair in box order", {
 test_that("reversing one box changes the pairing, and the results with it", {
   d <- change_data()
   straight <- suppressWarnings(er2$personchange(
-    data = d, vars1 = change_t1(), vars2 = change_t2()))
+    data = d, vars1 = change_t1(), vars2 = change_t2(), showTable = TRUE))
   crossed <- suppressWarnings(er2$personchange(
-    data = d, vars1 = change_t1(), vars2 = rev(change_t2())))
+    data = d, vars1 = change_t1(), vars2 = rev(change_t2()),
+    showTable = TRUE))
 
   # Pairing by position is the analysis's main hazard: a reversed box is
   # accepted and produces a different, plausible-looking answer. The
   # pairing table is the only thing that shows it, which is why it sits
   # above the figure.
   expect_equal(crossed$pairingTable$asDF$item2, rev(change_t2()))
-  n_flagged <- function(x) {
-    sm <- x$summaryTable$asDF
-    sum(sm$value[sm$statistic %in% c("Increase in theta", "Decrease in theta")])
-  }
-  expect_false(identical(n_flagged(straight), n_flagged(crossed)))
+  # Compared on the per-respondent p-values. The flagged counts can tie by
+  # chance (they did under per-respondent critical values).
+  expect_false(isTRUE(all.equal(straight$changeTable$asDF$pValue,
+                                crossed$changeTable$asDF$pValue)))
 })
 
 test_that("unequal box lengths give a note rather than an error", {
@@ -136,7 +136,7 @@ test_that("per-respondent critical values vary and report a median", {
   d <- change_data()
   r <- suppressWarnings(er2$personchange(
     data = d, vars1 = change_t1(), vars2 = change_t2(),
-    conditionalCrit = TRUE, showTable = TRUE))
+    critical = "respondent", showTable = TRUE))
   ct <- r$changeTable$asDF
   expect_gt(length(unique(round(ct$critUpper, 6))), 1L)
   sm <- r$summaryTable$asDF
@@ -212,7 +212,7 @@ test_that("the pooled critical value is computed on the cache's cold path", {
   run <- function(state, ...) {
     opts <- er2$personchangeOptions$new(vars1 = change_t1(),
                                         vars2 = change_t2(),
-                                        conditionalCrit = TRUE, ...)
+                                        critical = "respondent", ...)
     an <- er2$personchangeClass$new(options = opts, data = d)
     if (!is.null(state)) an$results$changeCache$setState(state)
     suppressWarnings(an$run())
@@ -237,7 +237,8 @@ test_that("the pooled enumeration is skipped when the figure is off", {
   # It must now run on a cold path, and only when that figure is on at all.
   d <- change_data()
   opts <- er2$personchangeOptions$new(vars1 = change_t1(),
-                                      vars2 = change_t2())
+                                      vars2 = change_t2(),
+                                      critical = "pooled")
   an <- er2$personchangeClass$new(options = opts, data = d)
   suppressWarnings(an$run())
   expect_true(is.na(an$results$changeCache$state$pooled))
@@ -339,4 +340,66 @@ test_that("an unequal pairing is shown rather than left blank", {
   expect_equal(nrow(pt), 6L)
   expect_equal(pt$item1, change_t1())
   expect_true(all(is.na(pt$item2)))
+})
+
+# easyRasch2 1.5.0 (plan G9): per-respondent critical values by default, the
+# test conditional on the two-occasion total, and crit_scope in place of the
+# deprecated conditional_crit.
+
+pc_package <- function(d, ...) {
+  keep <- rowSums(!is.na(d[change_t1()])) > 0 & rowSums(!is.na(d[change_t2()])) > 0
+  d1 <- d[keep, change_t1()]; d2 <- d[keep, change_t2()]
+  names(d2) <- names(d1) <- change_t1()
+  suppressWarnings(suppressMessages(easyRasch2::RMpersonChange(
+    d1, d2, id = d$pid[keep], parallel = FALSE, ...)))
+}
+
+test_that("the critical-value default follows RMpersonChange()", {
+  opts <- er2$personchangeOptions$new()
+  expect_equal(opts$critical, "respondent")
+  expect_equal(formals(easyRasch2::RMpersonChange)$crit_scope, "respondent")
+})
+
+test_that("each critical-value choice matches the package classification", {
+  d <- change_data()
+  for (choice in c("respondent", "pooled", "conditional")) {
+    r <- suppressWarnings(er2$personchange(
+      data = d, vars1 = change_t1(), vars2 = change_t2(), id = "pid",
+      critical = choice, showTable = TRUE))
+    pkg <- if (choice == "conditional") pc_package(d, critical = "conditional")
+           else pc_package(d, crit_scope = choice)
+    ct <- r$changeTable$asDF
+    expect_equal(ct$changeClass, as.character(pkg$change_class), info = choice)
+    expect_equal(ct$pValue, pkg$p_value, tolerance = 1e-10, info = choice)
+  }
+})
+
+test_that("no deprecation warning reaches the package call", {
+  d <- change_data()
+  expect_no_warning(er2$personchange(
+    data = d, vars1 = change_t1(), vars2 = change_t2(), critical = "pooled"))
+})
+
+test_that("the conditional test stops under the retest null with a message", {
+  d <- change_data()
+  r <- suppressWarnings(er2$personchange(
+    data = d, vars1 = change_t1(), vars2 = change_t2(),
+    critical = "conditional", nullType = "retest"))
+  expect_match(r$changeNote$content, "measurement null only")
+})
+
+test_that("the conditional test counts respondents it cannot flag", {
+  d <- change_data()
+  r <- suppressWarnings(er2$personchange(
+    data = d, vars1 = change_t1(), vars2 = change_t2(),
+    critical = "conditional", showTable = TRUE))
+  pkg <- pc_package(d, critical = "conditional")
+  n_inf <- sum(!is.finite(pkg$crit_lower) & !is.finite(pkg$crit_upper))
+  if (n_inf > 0L) {
+    expect_match(r$summaryTable$notes$unflaggable$note,
+                 paste0("^", n_inf, " of "))
+  }
+  expect_match(r$changeNote$content, "Fischer, 2003")
+  # The figure is for per-respondent values only.
+  expect_false(r$critPlot$visible)
 })

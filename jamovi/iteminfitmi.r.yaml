@@ -8,10 +8,9 @@ items:
       title: Pooled Conditional Item Infit MSQ
       type: Table
       rows: (vars)
-      refs: [easyRasch2jmv, easyRasch2, mueller2020, johansson2025_detecting, johansson2026_cutoffs, mueller2022, vanbuuren2011, zeileis2026, warm1989, kay2025]
+      refs: [easyRasch2jmv, easyRasch2, mueller2020, johansson2025_detecting, johansson2026_cutoffs, mueller2022, vanbuuren2011, zeileis2026, warm1989, ferreira2024, raschbook]
       clearWith:
           - vars
-          - auxVars
           - method
           - m
           - maxit
@@ -19,6 +18,8 @@ items:
           - computeCutoff
           - hdciWidth
           - iterations
+          - pValues
+          - correction
           - sortByInfit
       columns:
           - name: item
@@ -44,6 +45,16 @@ items:
             format: zto
             visible: (computeCutoff)
             superTitle: Expected range
+          - name: pValue
+            title: p-value
+            type: number
+            format: zto,pvalue
+            visible: (computeCutoff && pValues)
+          - name: pAdjusted
+            title: Adj. p-value
+            type: number
+            format: zto,pvalue
+            visible: (computeCutoff && pValues)
           - name: misfit
             title: Flagged
             type: text
@@ -53,30 +64,11 @@ items:
             type: number
             format: zto
 
-    # Hidden state carrier: caches the whole imputation + pooling +
-    # cutoff-simulation pipeline so a sort-order change reuses the results
-    # instead of rerunning mice and the simulations. Never displayed.
-    - name: simCache
-      title: ''
-      type: Html
-      visible: false
-      clearWith:
-          - vars
-          - auxVars
-          - method
-          - m
-          - maxit
-          - seed
-          - computeCutoff
-          - hdciWidth
-          - iterations
-
     - name: imputationNote
       title: ''
       type: Html
       clearWith:
           - vars
-          - auxVars
           - method
           - m
           - maxit
@@ -84,17 +76,18 @@ items:
           - computeCutoff
           - hdciWidth
           - iterations
+          - pValues
+          - correction
 
     - name: infitPlot
       title: Simulated Infit MSQ Distribution
       type: Image
-      width: 400
-      height: 500
+      width: 500
+      height: 600
       renderFun: .infitPlot
       visible: (computeCutoff)
       clearWith:
           - vars
-          - auxVars
           - method
           - m
           - maxit

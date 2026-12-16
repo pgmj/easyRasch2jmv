@@ -134,15 +134,18 @@ residualpcaClass <- R6::R6Class(
           self$results$simCache$setState(NULL)
         }
 
-        result_df <- suppressWarnings(suppressMessages(
+        # One call returns the eigenvalue table and the variance partition
+        # (a one-row data frame) as list elements.
+        pca_res <- suppressWarnings(suppressMessages(
           easyRasch2::RMdimResidualPCA(
             df,
             cutoff       = cutoff_res,
             n_components = n_components,
-            output       = "dataframe"
+            output       = "list"
           )
         ))
-        vp <- attr(result_df, "variance_partition")
+        result_df <- pca_res$components
+        vp <- pca_res$variance
 
         cutoff_value <- if (!is.null(cutoff_res)) {
           as.numeric(cutoff_res$suggested_cutoff)
@@ -287,7 +290,8 @@ residualpcaClass <- R6::R6Class(
         ggplot2::labs(
           x       = "Loading on first residual contrast (PC1)",
           y       = "Item location (logit scale)",
-          caption = er2_caption(state$variance_text)
+          caption = er2_caption(state$variance_text,
+                                width = er2_caption_chars(image$width))
         ) +
         ggplot2::theme_bw(base_size = 15) +
         ggplot2::theme(

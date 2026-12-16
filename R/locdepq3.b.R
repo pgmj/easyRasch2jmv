@@ -338,7 +338,9 @@ locdepq3Class <- R6::R6Class(
                                "the Q3 matrix without a dynamic cutoff")
           }
           pvalue_clause <- if (use_pvalues) {
-            pvalue_iteration_caveat(cutoff_res$actual_iterations)
+            pvalue_iteration_caveat(cutoff_res$actual_iterations,
+                                    correction = self$options$correction,
+                                    unit       = "item pairs")
           } else ""
           self$results$q3Note$setContent(paste0(
             "<p>Q3 residual correlations from a unidimensional ",
@@ -420,7 +422,8 @@ locdepq3Class <- R6::R6Class(
       # Re-apply the module's theme on top of the package theme: base size
       # 15 for jamovi's 500x600 canvas, then restore the theme pieces that
       # theme_minimal() resets.
-      p <- plots$pairs +
+      p <- er2_flag_caption(plots$pairs, self$options$pValues, "pairs",
+                             width_px = image$width) +
         ggplot2::theme_minimal(base_size = 15) +
         ggplot2::theme(panel.spacing = ggplot2::unit(0.7, "cm")) +
         er2_axis_margins() +
@@ -446,7 +449,7 @@ locdepq3Class <- R6::R6Class(
       ))
       if (is.null(plots$matrix)) return(FALSE)
 
-      print(er2_bump_text(plots$matrix))
+      print(er2_bump_text(plots$matrix, width_px = image$width))
       TRUE
     }
   )

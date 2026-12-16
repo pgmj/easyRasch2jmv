@@ -197,10 +197,13 @@ cfacutoffClass <- R6::R6Class(
             index    = fit_df$Index[i],
             observed = fit_df$Observed[i],
             cutoff   = fit_df$Cutoff[i],
-            # RMdimCFA() writes "TRUE" / "" here; the module names the
-            # finding instead, as in its other Flagged columns.
-            flagged  = if (isTRUE(as.logical(fit_df$Flagged[i])))
-              "beyond cutoff" else ""
+            # Flagged is logical from easyRasch2 1.5.0, NA when lavaan
+            # could not compute the observed scaled index ("not tested",
+            # as in the package kable). The module names the finding, as
+            # in its other Flagged columns.
+            flagged  = if (is.na(fit_df$Flagged[i])) "not tested"
+              else if (isTRUE(as.logical(fit_df$Flagged[i])))
+                "beyond cutoff" else ""
           ))
         }
         table$setNote("flag", paste0(
@@ -291,7 +294,7 @@ cfacutoffClass <- R6::R6Class(
         )
       ))
       if (is.null(plots$fit)) return(FALSE)
-      print(er2_bump_text(plots$fit))
+      print(er2_bump_text(plots$fit, width_px = image$width))
       TRUE
     },
 
@@ -309,7 +312,7 @@ cfacutoffClass <- R6::R6Class(
         )
       ))
       if (is.null(plots$loadings)) return(FALSE)
-      print(er2_bump_text(plots$loadings))
+      print(er2_bump_text(plots$loadings, width_px = image$width))
       TRUE
     }
   )

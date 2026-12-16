@@ -21,7 +21,7 @@ description:
         When a DIF variable is supplied, observed averages are drawn
         separately per group so group-specific deviations from the common
         expected curve can be inspected; panels are annotated with the
-        partial-gamma DIF statistic.
+        partial gamma DIF coefficient (an effect size, not a test).
 
 options:
     - name: data
@@ -74,7 +74,7 @@ options:
     - name: errorBand
       title: Model-based band around the expected curve
       type: Bool
-      default: false
+      default: true
 
     - name: confLevel
       title: Confidence level (%)
