@@ -115,6 +115,10 @@ Built against easyRasch2 1.5.0. Full record in `CHANGELOG-4.0.0.md`.
 
 ## Reliability
 
+- In jamovi versions whose formula check blocks `plogis()`, the analysis
+  stopped with "Security violation: Unsafe function 'plogis'" (GitHub
+  issue #8). It now says that this jamovi version cannot run it and why.
+  It runs as before once jamovi allows the function.
 - The reliability-curve table reports the median SEM and median test
   information, the values drawn in the figure, instead of the root mean
   error variance. **Values change.**
@@ -144,6 +148,8 @@ Built against easyRasch2 1.5.0. Full record in `CHANGELOG-4.0.0.md`.
   off the sides of the group plots.
 - Targeting Plot: MML threshold SEs and CIs (data with sparse categories)
   are 2 to 19% smaller.
+- Targeting Plot: larger text in the panels (mean and SD labels, category
+  numbers). The person label is no longer cut off at the top.
 - Two identical items could go undetected on some platforms. The check now
   finds them.
 - Conditional Item Infit and Item-Restscore Correlations use complete

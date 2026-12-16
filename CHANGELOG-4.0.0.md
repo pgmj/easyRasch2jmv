@@ -871,6 +871,57 @@ title and roxygen title; hand-edited, regenerate on host), README and NEWS.
 The analysis name `locdepq3` is unchanged, so saved analyses open. The
 matrix table keeps its title "Q3 Residual Correlation Matrix".
 
+## DIF Tests: Plots section always open (2026-12-16)
+
+`lrdif.u.yaml`: the Plots `CollapseBox` (collapsed by default) is now a
+`Label` inside a `LayoutBox`, like the sections above it and the Plots
+heading in DIF Impact, so the plot options are always visible. The
+sparse-category note's "(under Plots)" still holds. The compiled UI is
+rebuilt by `jmvtools::prepare` on the host.
+
+## Targeting Plot in-panel text (2026-12-16)
+
+`targeting.b.R` render: `er2_scale_layers(p, text = 1.35)`, as Conditional
+ICC does (1.3), so the centre/spread labels, the category numbers in the
+bands and the disorder labels grow from 2.5-3.2 mm to 3.4-4.3 mm. The top
+panel's margin goes from 5 to 24 pt, since the person label sits above the
+panel (`y = Inf`, `vjust = -0.5`, `clip = "off"`) and was already partly
+cut off at the image edge. Checked by eye for both bottom panels with
+phq9, mean/SD and median/MAD labels.
+
+Not fixed: the threshold label sits inside the top of the inverted
+threshold histogram (`y = -Inf` under `scale_y_reverse()`, `vjust = 1.5`),
+on the bars and the dashed line, at any text size. Only `RMtargeting()`
+can move it.
+
+## Reliability under jamovi's formula check (2026-12-16, GitHub issue #8)
+
+Cause: jamovi replaces `stats::as.formula()` with `jmvcore::asFormula()` in
+the analysis session (the original kept in option
+`.__jmv.original_as.formula`), and `jmvcore::validateSafeFormula()` rejects
+any formula function not on its allowlist. `RMreliability()` draws RMU
+plausible values with `mirt::fscores(plausible.type = "MH")`; mirt's
+`update_cand.var()` fits `lm(plogis(PAs) ~ CTVs)`, and `plogis` is not
+allowed. The check is absent in jmvcore 2.7.7 (CRAN 2025-09-18) and present
+in 2.7.35, 2.7.38 and 28.3. easyRasch2 has used `"MH"` since at least
+v1.0.0, so the failure follows the jamovi update. With the check installed
+in R, the module test suite failed only in Reliability (13 tests). The
+earlier answer on issue #8 (endpoint security software) was wrong.
+
+Change (route B, user-approved): new helper `er2_formula_blocks(fun)` in
+`utils-validation.R` probes `stats::as.formula("y ~ plogis(x)")`, so it
+tests the behaviour, not a version, and switches itself off once jamovi
+fixes the check. `reliability.b.R` calls it at the start of `.run()` and,
+when blocked, writes an explanation to `relNote` and returns, as the
+fewer-than-3-items message does. Tests: one installs the hook as jamovi does
+(restored with `on.exit`) and checks the message and empty table; one
+checks the probe is FALSE outside jamovi.
+
+Reported to jamovi by email 2026-12-16 (no GitHub issues). Drafts in
+`dev/issue-drafts-plogis.md`. Not done: route A (an easyRasch2 option to
+skip RMU, so alpha, PSI and marginal reliability still show), and a mirt
+report (`plogis` could be computed outside the formula).
+
 ## Still open
 
 - Host: run `jmvtools::prepare()` and then `jmvtools::install()` with

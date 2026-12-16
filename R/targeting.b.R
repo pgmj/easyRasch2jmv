@@ -267,6 +267,14 @@ targetingClass <- R6::R6Class(
           output          = "patchwork"
         )
       ))
+      # In-panel text (centre/spread labels, category numbers in the bands,
+      # disorder labels) is fixed in the package at 2.5-3.2 mm, small next
+      # to the module's 15 pt axis text. The person label sits above the
+      # top panel, outside it, and the package leaves a 5 pt top margin,
+      # which cuts it off at the image edge once it is enlarged.
+      p <- er2_scale_layers(p, text = 1.35)
+      p[[1]] <- p[[1]] +
+        ggplot2::theme(plot.margin = ggplot2::margin(24, 5, 0, 5))
       p <- er2_bump_text(p, width_px = image$width)
 
       print(p)

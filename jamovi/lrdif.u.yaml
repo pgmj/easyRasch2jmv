@@ -65,12 +65,11 @@ children:
       - type: CheckBox
         name: showSE
 
-  - type: CollapseBox
-    label: Plots
-    collapsed: true
+  - type: LayoutBox
+    margin: large
     children:
-      - type: LayoutBox
-        margin: large
+      - type: Label
+        label: Plots
         children:
           - type: CheckBox
             name: showDiffPlot

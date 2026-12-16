@@ -88,6 +88,26 @@ reliabilityClass <- R6::R6Class(
         return()
       }
 
+      # jamovi's formula check blocks plogis(), which mirt's plausible-value
+      # sampler uses for the RMU estimate (see er2_formula_blocks()). Without
+      # this, the analysis fails after the MML fit with jamovi's own
+      # "Security violation" message, which does not say what is wrong.
+      if (er2_formula_blocks("plogis")) {
+        self$results$relNote$setContent(paste0(
+          "<p><b>Reliability cannot run in this version of jamovi.</b> ",
+          "jamovi checks the functions used in model formulas, and the ",
+          "check also covers formulas inside the R packages this analysis ",
+          "uses. The RMU estimate draws plausible values with the mirt ",
+          "package, whose sampler uses the function <i>plogis</i> in ",
+          "a formula, and jamovi does not allow it. This is not caused by ",
+          "your data or settings, and the other analyses in the module are ",
+          "not affected. It has been reported to the jamovi developers. ",
+          "Once jamovi allows the function, this analysis runs again ",
+          "without a module update.</p>"
+        ))
+        return()
+      }
+
       # 2. Required suggested package
       if (!requireNamespace("ggdist", quietly = TRUE))
         stop("Package 'ggdist' is required. Install with: install.packages(\"ggdist\")")

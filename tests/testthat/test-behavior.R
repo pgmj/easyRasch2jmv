@@ -728,6 +728,32 @@ test_that("the reliability curve is off by default and reports Green when on", {
             ct$value[ct$metric == "Marginal (curve mean)"])
 })
 
+test_that("reliability explains jamovi's formula check instead of failing", {
+  # Recent jamovi versions replace stats::as.formula with
+  # jmvcore::asFormula, whose allowlist rejects plogis(), which mirt's MH
+  # plausible-value sampler uses in a formula (GitHub issue #8). Installed
+  # here the way the jamovi engine does it, and restored afterwards.
+  st <- asNamespace("stats")
+  orig <- stats::as.formula
+  old_opt <- options(".__jmv.original_as.formula" = orig)
+  unlockBinding("as.formula", st)
+  assign("as.formula", jmvcore::asFormula, envir = st)
+  on.exit({
+    assign("as.formula", orig, envir = st)
+    lockBinding("as.formula", st)
+    options(old_opt)
+  }, add = TRUE)
+  expect_true(er2$er2_formula_blocks("plogis"))
+  d <- poly_data()
+  r <- er2$reliability(data = d, vars = names(d))
+  expect_match(r$relNote$content, "cannot run in this version of jamovi")
+  expect_true(all(is.na(r$relTable$asDF$estimate)))
+})
+
+test_that("the formula probe finds nothing outside jamovi", {
+  expect_false(er2$er2_formula_blocks("plogis"))
+})
+
 test_that("the bootstrap band note is removed when nothing was dropped", {
   # Regression (code review 2026-12-15, I3): curveTable is not cleared by
   # the band options, so a note from an earlier band stays unless the run

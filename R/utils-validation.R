@@ -670,3 +670,30 @@ quiet_keep_messages <- function(expr, pattern) {
   )
   list(value = value, messages = kept)
 }
+
+#' Whether jamovi's formula check blocks a function
+#'
+#' Recent jamovi versions replace `stats::as.formula()` in the analysis
+#' session with `jmvcore::asFormula()`, which stops on any function in a
+#' formula that is not on jmvcore's allowlist. The check also reaches
+#' formulas that R packages build internally. mirt's MH plausible-value
+#' sampler, which `easyRasch2::RMreliability()` uses for RMU, fits
+#' `lm(plogis(PAs) ~ CTVs)`, and `plogis` is not on the list (jmvcore 2.7.35
+#' to 28.3 at least), so Reliability fails with "Security violation: Unsafe
+#' function 'plogis'". Reported to the jamovi developers 2026-12-16.
+#'
+#' This tests the behaviour rather than a version number, so it switches
+#' itself off when jamovi allows the function or limits the check to user
+#' formulas. It takes well under a millisecond.
+#'
+#' @param fun Name of the function to test, a character string.
+#' @return TRUE when a formula using `fun` is rejected, FALSE otherwise.
+#' @noRd
+er2_formula_blocks <- function(fun) {
+  probe <- paste0("y ~ ", fun, "(x)")
+  tryCatch({
+    stats::as.formula(probe)
+    FALSE
+  }, error = function(e) grepl("Security violation", conditionMessage(e),
+                               fixed = TRUE))
+}
