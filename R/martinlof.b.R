@@ -27,6 +27,9 @@ martinlofClass <- R6::R6Class(
     # .run
     # ---------------------------------------------------------------------
     .run = function() {
+      # Empty numeric cells would show as NaN in jamovi (er2_blank_na()).
+      on.exit(er2_blank_na(self$results), add = TRUE)
+
       s1 <- self$options$subscale1
       s2 <- self$options$subscale2
       if ((is.null(s1) || length(s1) == 0) &&

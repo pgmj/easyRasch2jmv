@@ -41,6 +41,9 @@ cfacutoffClass <- R6::R6Class(
     # .run
     # ---------------------------------------------------------------------
     .run = function() {
+      # Empty numeric cells would show as NaN in jamovi (er2_blank_na()).
+      on.exit(er2_blank_na(self$results), add = TRUE)
+
 
       # 1. Return early if requirements not met.
       # A one-factor CFA needs at least 4 indicators to be over-identified

@@ -260,8 +260,9 @@ er2_scale_layers <- function(p, point = 1, line = 1, text = 1) {
 #' Building the plot first collapses that: the same figures come out at 12 to
 #' 16 KB, a factor of about 25, and draw identically. Most analyses in the
 #' module already store the data and draw in the render function, which is
-#' cheaper still; this is for the three that cannot, because their figure
-#' comes back from one expensive package call that also produces the numbers.
+#' cheaper still; this is for the analyses whose figure comes from an
+#' expensive package call (a refit or a bootstrap), which jamovi would
+#' otherwise repeat on every resize and export.
 #'
 #' The theme bump has to be applied before building, since a built grob can
 #' no longer take a theme. That is fine: `er2_bump_text()` uses fixed sizes

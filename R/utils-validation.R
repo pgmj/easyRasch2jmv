@@ -697,3 +697,33 @@ er2_formula_blocks <- function(fun) {
   }, error = function(e) grepl("Security violation", conditionMessage(e),
                                fixed = TRUE))
 }
+
+#' Blank empty numeric cells so jamovi does not show them as NaN
+#'
+#' jmvcore's `Cell$asProtoBuf()` tests for a number before it tests for a
+#' missing value, so a numeric `NA` (or `NaN`) is sent to jamovi as a double
+#' and shown as "NaN". Only a logical, integer or character `NA` is sent as
+#' a missing cell. Present in jmvcore 2.7.7 and 28.3. This walks the
+#' results tree and replaces every numeric `NA` cell with a logical `NA`.
+#' The value field is set directly, because `Cell$setValue()` would also
+#' clear the cell's footnotes and symbols.
+#'
+#' Called from `on.exit()` at the top of every `.run()`, so it also covers
+#' early returns and placeholder rows from `.init()` that were never filled.
+#'
+#' @param x A results element (`Group`, `Array`, `Table`; others are skipped).
+#' @return `NULL`, invisibly. Called for its side effect.
+#' @noRd
+er2_blank_na <- function(x) {
+  if (inherits(x, "Table")) {
+    for (col in x$columns) {
+      for (cell in col$cells) {
+        v <- cell$value
+        if (length(v) == 1L && is.double(v) && is.na(v)) cell$value <- NA
+      }
+    }
+  } else if (inherits(x, "Group") || inherits(x, "Array")) {
+    for (item in x$items) er2_blank_na(item)
+  }
+  invisible(NULL)
+}

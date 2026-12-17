@@ -56,7 +56,7 @@ test_that("reliability runs, incl. bootstrap alpha CI", {
   expect_no_error(suppressWarnings(
     r <- er2$reliability(data = d, vars = names(d),
                          bootAlpha = TRUE, bootIter = 100,
-                         draws = 100, rmuIter = 5)))
+                         rmu = TRUE, draws = 100, rmuIter = 5)))
   expect_equal(r$relTable$rowCount, 4)
 })
 

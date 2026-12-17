@@ -37,7 +37,7 @@ Imports:
     partykit,
     difR,
     multcomp
-Remotes: pgmj/easyRasch2@dc6a58072033bcdd044f383fc196a5d662c8bc81
+Remotes: pgmj/easyRasch2@8c1c800fcfc92b29c255d604f1780ceb8c291ac0
 Suggests:
     testthat (>= 3.0.0)
 Config/testthat/edition: 3

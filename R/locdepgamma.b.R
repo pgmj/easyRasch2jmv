@@ -42,6 +42,9 @@ locdepgammaClass <- R6::R6Class(
     # .run
     # ---------------------------------------------------------------------
     .run = function() {
+      # Empty numeric cells would show as NaN in jamovi (er2_blank_na()).
+      on.exit(er2_blank_na(self$results), add = TRUE)
+
 
       # 1. Return early / reject if requirements not met.
       # Partial gamma LD conditions each item pair on the rest score (total

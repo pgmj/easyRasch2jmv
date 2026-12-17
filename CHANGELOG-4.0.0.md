@@ -922,10 +922,146 @@ Reported to jamovi by email 2026-12-16 (no GitHub issues). Drafts in
 skip RMU, so alpha, PSI and marginal reliability still show), and a mirt
 report (`plogis` could be computed outside the formula).
 
+## Reliability: RMU optional, off by default (2026-12-17, route A)
+
+Supersedes the early return above. easyRasch2 1.5.0.9001 adds
+`RMreliability(statistics = )` (any of `"alpha"`, `"psi"`, `"marginal"`,
+`"rmu"`, default all four). Without `"rmu"` no mirt model is fitted. The
+other rows are `identical()` to 1.5.0 (checked on polytomous, polytomous
+with bootstrap, dichotomous EAP and kable output; the bootstrap reseeds
+from `seed + 1L`, independent of the RMU draws). Package tests added in
+`test-reliability.R`.
+
+Module:
+- New option `rmu` (Bool, default false, title "RMU (plausible values)"),
+  with `estim`, `draws` and `rmuIter` nested under it in the UI.
+  `confInt`, the theta range and the seed stay outside: they also serve
+  the bootstrap and the curve. `rmu` added to the clearWith of
+  `relTable`, `relNote` and `relCache`, and to the cache signature.
+- `private$.useRmu()` = ticked and `!er2_formula_blocks("plogis")`.
+  `.init()` builds 3 rows, or 4 with RMU. When RMU is ticked but blocked
+  the row is left out (an empty row would show "NaN") and the table note
+  `rmublocked` explains. The early return is gone, so alpha, PSI,
+  marginal and the curve run under the new jamovi.
+- The context, HDCI and missing-data notes mention RMU only when it is
+  reported.
+- User decision 2026-12-17: DESCRIPTION keeps easyRasch2 (>= 1.5.0), to
+  tie the module to the CRAN release; `Remotes:` pins the commit holding
+  1.5.0.9001, which the module needs for `statistics`.
+- `R/reliability.h.R` hand-edited (regenerate on the host).
+- Tests: the jamovi-hook test now expects 3 finite rows by default, and
+  with RMU ticked 3 rows plus the note and a filled curve table. A new test
+  checks the default rows are `identical()` to
+  `RMreliability(statistics = c("alpha", "psi", "marginal"))` and that RMU
+  adds a fourth row without moving the others. Smoke test ticks RMU.
+- Not changed: the fewer-than-3-items message still gives the mirt model
+  behind RMU as one reason.
+
+## Reliability: curve default and formula-change note (2026-12-17)
+
+User request. `curveStatistic` defaults to `reliability` (was `sem`) in
+`reliability.a.yaml` and the hand-edited `reliability.h.R` (options class
+and wrapper). The `marginalchange` table note (marginal reliability
+changed formula in 3.2.0) is removed; the Green row in the curve table
+stays. The 3.2.0 test now checks the note is absent.
+
+Y axis of the conditional reliability figure: major breaks every 0.2 from
+0 to 1, minor breaks halfway between (user request). Added in the module
+(`reliability.b.R`, before the grob is built) only when `curveStatistic`
+is `reliability`. Test reads the left-axis labels from the cached grob.
+The same breaks were then added to `easyRasch2::RMreliabilityCurve()`
+(uncommitted, after 1.5.0.9001's `statistics`; no NEWS entry, cosmetic).
+The module adds its scale only when the figure has none, so it works with
+the current pin and the next; remove that block once `Remotes:` points at
+the commit holding the package change.
+
+## Person Change: empty retest SD cells instead of NaN (2026-12-16)
+
+With a negative occasion variance, `RMretestSD()` returns `sd`, `lower` and
+`upper` as `NA_real_`. jmvcore's `Cell$asProtoBuf()` sends a numeric NA as
+a double, which jamovi shows as "NaN"; only a logical NA is sent as a
+missing cell. `.fillRetest()` now passes every value through a local
+`cell()` that turns NA into a logical NA, and the negative-variance note
+ends "so no retest SD is reported", as in the package message. Test in
+`test-personchange.R` (identical responses at both occasions give a
+negative variance).
+
+The same NaN display can occur in any module table filled with `NA_real_`
+(about 100 setRow/addRow sites in 17 analyses), for example the anchor row
+of DIF Tests. User decided 2026-12-16 to fix only this table for now.
+Superseded 2026-12-17, see the next section. In jamovi a logical NA shows
+as "." (user checked 2026-12-17: Reliability and DIF anchored tables),
+while empty text cells such as Flagged show blank. User: the dot is fine,
+better than NaN; `""` (blank) was considered and not adopted.
+
+## Empty numeric cells blank instead of NaN, all analyses (2026-12-17)
+
+User confirmed in jamovi: Reliability's HDCI lower/upper show "NaN" with
+the bootstrap off (the default). Cause as above; jmvcore 2.7.7 has the
+same `Cell$asProtoBuf()` order, so it is old, not part of the new jamovi.
+A scan of the full test suite (hook on `Analysis$run`, every visible table
+cell checked afterwards) found numeric NA cells in Reliability (relTable
+lower/upper), Person Change (changeTable retestTip, critLower/critUpper;
+summaryTable value), DIF Tests (anchor row of itemTable) and CFA Cutoffs
+(placeholder rows of loadingsTable and cfaTable left from `.init()`).
+
+Fix: `er2_blank_na()` in `utils-validation.R` walks the results tree and
+sets every numeric-NA (or NaN) cell's `value` field to logical `NA`
+directly, so footnotes and symbols stay (`setValue()` clears them). Each of
+the 19 `.run()` methods starts with
+`on.exit(er2_blank_na(self$results), add = TRUE)`, which covers early
+returns and unfilled placeholder rows. No `on.exit()` in a `.run()` lacks
+`add = TRUE`. Person Change's local `cell()` is now redundant and kept.
+After the fix the same scan finds no such cell (724 expectations pass).
+Test in `test-behavior.R`: Reliability default has none, and a blanked
+cell keeps its footnote. Report draft for jamovi: `dev/issue-draft-nan.md`.
+
+## Pre-submission audit fixes (2026-12-17)
+
+Checked against the recurring audit topics (memory checklist): yaml vs
+headers (defaults, clearWith), visible negation, cache clearWith, refs,
+Imports, entities, bounds, versions, `.Rbuildignore`, checkbox wording all
+pass. Fixed, user-approved:
+
+- Group labels to title case (flagged as LOW on 2026-09-23 for other
+  analyses): DIF Impact "DIF Groups", "Compared Groups (with a Compare
+  Variable)"; DIF Tests "Anchored Tests (Two Groups)", "All Groups of the
+  DIF Variable".
+- Reliability: the curve section moved out of `.run()` into private
+  `.runCurve(df, theta_range, conf_int, seed)`, called inside `.run()`'s
+  tryCatch (the split the 2026-10-08 audit asked for). `.run()` 508 → 254
+  lines. No behaviour change; a stale comment ("figure is redrawn in the
+  render function") reworded.
+- DIF Tests: the five anchored plots (item, threshold, spacing, spacing by
+  group, criterion) are built once in `.run()` by `.storePlot()` and stored
+  as grobs; `.anchorPlot()` only draws. Before, every resize and export
+  reran `RMdifAnchor()` (about 0.9 s per figure, PHQ-9 9 items). A stored
+  figure is reused while data, DIF variable and groups are identical (the
+  plots' clearWith covers anchor, correction, seed). An error leaves the
+  plot without state, as an error at render time left it empty. Compressed
+  state 14-35 KB per plot at 9 and 20 items (jmvcore warns at 500 KB).
+  Test added. States saved by earlier versions lack `grob` and are rebuilt.
+- Category Fit moved to the end of the Item fit menu group (0000.yaml),
+  user request.
+
+Not changed: refs kopf2015a/b, hothorn2008, holm1979, benjamini1995 are
+cited only at run time (`lrdif.b.R` sets them by option), so a static check
+lists them as uncited. The two audit reports in the package root are not
+in `.Rbuildignore` (harmless for jamovi).
+
 ## Still open
 
+- Host: rerun `jmvtools::prepare()` (u.yaml labels and 0000.yaml menu
+  order changed after the last run), then `jmvtools::install()`.
+
+- The module follows the CRAN easyRasch2; the 1.5.0.9001 pin is a one-off
+  for the RMU block. When `Remotes:` next moves to a CRAN release that
+  holds the `RMreliabilityCurve()` y-axis breaks, drop the module's
+  fallback y scale in `reliability.b.R`.
+
 - Host: run `jmvtools::prepare()` and then `jmvtools::install()` with
-  plain `Rscript` (headers hand-edited for the Klauer removal, and
+  plain `Rscript` (headers hand-edited for the Klauer removal and for
+  Reliability's `rmu` option and `curveStatistic` default, and
   `catfit.h.R` written by the scratch generator). Change the NEWS heading
   to "4.0.0" at submission. Check Person Change, Category Fit, DIF Impact and the
   plots with longer captions on the canvas, and caption widths on all

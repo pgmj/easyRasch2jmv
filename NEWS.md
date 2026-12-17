@@ -1,6 +1,12 @@
 # easyRasch2jmv 4.0.0
 
-Built against easyRasch2 1.5.0. Full record in `CHANGELOG-4.0.0.md`.
+Built against easyRasch2 1.5.0.9001. Full record in `CHANGELOG-4.0.0.md`.
+
+## All analyses
+
+- Empty numeric table cells showed "NaN" in jamovi, for example the
+  interval columns of Reliability without the bootstrap and the anchor row
+  of DIF Tests. They now show jamovi's missing-value dot.
 
 ## New analysis: DIF Impact
 
@@ -115,10 +121,16 @@ Built against easyRasch2 1.5.0. Full record in `CHANGELOG-4.0.0.md`.
 
 ## Reliability
 
+- **RMU is off by default** (new checkbox *RMU (plausible values)*, with
+  its estimator, draws and iterations under it). It is the slowest
+  estimate. Analyses saved with earlier versions open without the RMU row.
 - In jamovi versions whose formula check blocks `plogis()`, the analysis
   stopped with "Security violation: Unsafe function 'plogis'" (GitHub
-  issue #8). It now says that this jamovi version cannot run it and why.
-  It runs as before once jamovi allows the function.
+  issue #8). Alpha, PSI, marginal reliability and the curve now run there,
+  and a ticked RMU is left out with a note saying why. RMU returns once
+  jamovi allows the function.
+- The conditional precision curve shows the conditional reliability by
+  default (was the standard error of measurement).
 - The reliability-curve table reports the median SEM and median test
   information, the values drawn in the figure, instead of the root mean
   error variance. **Values change.**

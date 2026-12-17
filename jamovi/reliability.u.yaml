@@ -18,18 +18,10 @@ children:
   - type: LayoutBox
     margin: large
     children:
-      - type: ComboBox
-        name: estim
       - type: TextBox
         name: confInt
         format: number
         suffix: "%"
-      - type: TextBox
-        name: draws
-        format: number
-      - type: TextBox
-        name: rmuIter
-        format: number
 
   - type: LayoutBox
     margin: large
@@ -55,6 +47,26 @@ children:
             children:
               - type: TextBox
                 name: bootIter
+                format: number
+
+  # RMU is off by default: it is the slowest estimate (an MML fit and the
+  # plausible-value draws), and its settings are greyed out while unticked.
+  - type: LayoutBox
+    margin: large
+    children:
+      - type: CheckBox
+        name: rmu
+        children:
+          - type: LayoutBox
+            margin: large
+            children:
+              - type: ComboBox
+                name: estim
+              - type: TextBox
+                name: draws
+                format: number
+              - type: TextBox
+                name: rmuIter
                 format: number
 
   # The curve is a headline result, not an estimation detail, so it sits in

@@ -703,7 +703,7 @@ test_that("marginal reliability is labelled as the curve mean", {
   expect_true("Marginal (curve mean)" %in% metrics)
   expect_false("Marginal" %in% metrics)
   expect_match(r$relTable$notes$context$note, "latent-density-weighted")
-  expect_match(r$relTable$notes$marginalchange$note, "3.2.0")
+  expect_null(r$relTable$notes$marginalchange)
 })
 
 test_that("the reliability curve is off by default and reports Green when on", {
@@ -745,9 +745,36 @@ test_that("reliability explains jamovi's formula check instead of failing", {
   }, add = TRUE)
   expect_true(er2$er2_formula_blocks("plogis"))
   d <- poly_data()
-  r <- er2$reliability(data = d, vars = names(d))
-  expect_match(r$relNote$content, "cannot run in this version of jamovi")
-  expect_true(all(is.na(r$relTable$asDF$estimate)))
+  # RMU off (the default): nothing touches mirt's sampler, no note.
+  off <- suppressWarnings(er2$reliability(data = d, vars = names(d)))
+  expect_equal(off$relTable$rowCount, 3)
+  expect_true(all(is.finite(off$relTable$asDF$estimate)))
+  expect_null(off$relTable$notes$rmublocked)
+  # RMU ticked: its row is left out with a note, the rest and the curve run.
+  on <- suppressWarnings(er2$reliability(data = d, vars = names(d),
+                                         rmu = TRUE, showCurve = TRUE))
+  expect_equal(on$relTable$rowCount, 3)
+  expect_true(all(is.finite(on$relTable$asDF$estimate)))
+  expect_match(on$relTable$notes$rmublocked$note,
+               "cannot be estimated in this version of jamovi")
+  expect_true(all(is.finite(on$curveTable$asDF$value[1:6])))
+})
+
+test_that("RMU is off by default and the other rows match the package", {
+  d <- poly_data()
+  r <- suppressWarnings(er2$reliability(data = d, vars = names(d)))
+  pkg <- easyRasch2::RMreliability(d, conf_int = 0.95, seed = 42L,
+                                   statistics = c("alpha", "psi", "marginal"),
+                                   output = "dataframe")
+  expect_equal(r$relTable$asDF$metric, pkg$metric)
+  expect_identical(r$relTable$asDF$estimate, pkg$estimate)
+  expect_false(grepl("RMU", r$relTable$notes$context$note))
+  with_rmu <- suppressWarnings(er2$reliability(data = d, vars = names(d),
+                                               rmu = TRUE, draws = 100,
+                                               rmuIter = 5))
+  expect_equal(with_rmu$relTable$rowCount, 4)
+  expect_identical(with_rmu$relTable$asDF$estimate[1:3], pkg$estimate)
+  expect_match(with_rmu$relTable$asDF$metric[4], "^RMU \\(WLE\\)$")
 })
 
 test_that("the formula probe finds nothing outside jamovi", {
@@ -1456,4 +1483,78 @@ test_that("infit and restscore stop when a category is only in incomplete respon
     expect_match(err, paste0("Item1 (category ", top, ")"), fixed = TRUE,
                  info = fn)
   }
+})
+
+test_that("the conditional reliability curve has y breaks every 0.2", {
+  d <- poly_data()
+  r <- suppressWarnings(er2$reliability(data = d, vars = names(d),
+                                        showCurve = TRUE))
+  g <- r$curveCache$state$curve_plot
+  axis <- g$grobs[[which(g$layout$name == "axis-l")]]
+  labels <- function(x) {
+    if (inherits(x, "text") || inherits(x, "titleGrob"))
+      return(c(as.character(x$label), unlist(lapply(x$children, labels))))
+    kids <- c(x$children, x$grobs)
+    unlist(lapply(kids, labels))
+  }
+  expect_identical(unname(labels(axis)), c("0.0", "0.2", "0.4", "0.6", "0.8", "1.0"))
+})
+
+test_that("no table cell reaches jamovi as a numeric NA (shown as NaN)", {
+  # jmvcore sends a numeric NA as a double, which jamovi shows as "NaN".
+  # Reliability without the bootstrap leaves the alpha/PSI/marginal
+  # intervals empty, the common case.
+  double_na <- function(x) {
+    if (inherits(x, "Table"))
+      return(sum(vapply(x$columns, function(col) sum(vapply(col$cells,
+        function(cell) {
+          v <- cell$value
+          length(v) == 1L && is.double(v) && is.na(v)
+        }, logical(1))), numeric(1))))
+    if (inherits(x, "Group") || inherits(x, "Array"))
+      return(sum(vapply(x$items, double_na, numeric(1))))
+    0
+  }
+  d <- poly_data()
+  r <- suppressWarnings(er2$reliability(data = d, vars = names(d)))
+  expect_true(all(is.na(r$relTable$asDF$lower)))
+  expect_equal(double_na(r), 0)
+  # footnotes and symbols on a blanked cell survive
+  t <- r$relTable
+  t$setCell(rowNo = 1, col = "lower", NA_real_)
+  t$addFootnote(rowNo = 1, col = "lower", "kept")
+  er2$er2_blank_na(r)
+  expect_equal(double_na(r), 0)
+  cell <- t$getCell(rowNo = 1, "lower")
+  expect_identical(cell$value, NA)
+  expect_length(cell$footnotes, 1L)
+})
+
+test_that("DIF Tests stores its figures built and reuses them", {
+  d <- dif_data()
+  r <- suppressWarnings(er2$lrdif(
+    data = d, vars = dif_items(), difVar = "dif", testThreshold = TRUE,
+    showDiffPlot = TRUE, showCriterion = TRUE,
+    refLevel = NULL, focalLevel = NULL))
+  for (nm in c("itemPlot", "thresholdPlot", "criterionPlot")) {
+    st <- r[[nm]]$state
+    expect_s3_class(st$grob, "gtable")
+  }
+  # The render function only draws the stored grob.
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  an <- er2$lrdifClass$new(
+    options = er2$lrdifOptions$new(vars = dif_items(), difVar = "dif",
+                                   showDiffPlot = TRUE),
+    data = d)
+  an$run()
+  img <- an$results$itemPlot
+  expect_true(an$.__enclos_env__$private$.anchorPlot(img))
+  # A rerun with the same data keeps the stored figure without refitting.
+  st <- img$state
+  local_mocked_bindings(
+    RMdifAnchor = function(...) stop("refit"), .package = "easyRasch2")
+  an$.__enclos_env__$private$.storePlot(img, st[c("df", "dif", "ref")],
+                                        "item", "differences")
+  expect_identical(img$state$grob, st$grob)
 })

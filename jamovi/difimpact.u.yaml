@@ -43,14 +43,14 @@ children:
     margin: large
     children:
       - type: Label
-        label: DIF groups
+        label: DIF Groups
         children:
           - type: LevelSelector
             name: refLevel
           - type: LevelSelector
             name: focalLevel
       - type: Label
-        label: Compared groups (with a compare variable)
+        label: Compared Groups (with a Compare Variable)
         children:
           - type: LevelSelector
             name: compareRef

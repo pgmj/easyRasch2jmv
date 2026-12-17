@@ -39,6 +39,9 @@ personfitClass <- R6::R6Class(
     # .run
     # ---------------------------------------------------------------------
     .run = function() {
+      # Empty numeric cells would show as NaN in jamovi (er2_blank_na()).
+      on.exit(er2_blank_na(self$results), add = TRUE)
+
       if (is.null(self$options$vars) || length(self$options$vars) == 0)
         return()
       if (length(self$options$vars) < 2) {

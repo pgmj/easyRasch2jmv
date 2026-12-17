@@ -12,6 +12,9 @@ itemrestscoreClass <- R6::R6Class(
     },
 
     .run = function() {
+      # Empty numeric cells would show as NaN in jamovi (er2_blank_na()).
+      on.exit(er2_blank_na(self$results), add = TRUE)
+
       # Return early / explain if requirements not met.
       # With 2 items the restscore degenerates to the other item of the
       # pair and observed = expected exactly (p = 1) for both items, so

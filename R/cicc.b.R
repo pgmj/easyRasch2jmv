@@ -4,6 +4,9 @@ ciccClass <- R6::R6Class(
   inherit = ciccBase,
   private = list(
     .run = function() {
+      # Empty numeric cells would show as NaN in jamovi (er2_blank_na()).
+      on.exit(er2_blank_na(self$results), add = TRUE)
+
       # Return early / explain if requirements not met. RMitemICCPlot()
       # needs at least 2 items (the class intervals are formed from the
       # restscore/theta, which is degenerate with a single item).

@@ -244,6 +244,25 @@ test_that("the pooled enumeration is skipped when the figure is off", {
   expect_true(is.na(an$results$changeCache$state$pooled))
 })
 
+test_that("a negative occasion variance leaves the retest SD cells empty", {
+  # Identical responses at both occasions: the change has no variance, so
+  # the occasion variance is negative and RMretestSD() returns sd = NA_real_.
+  # A numeric NA reaches jamovi as a number and shows as "NaN"; the cell
+  # must be a logical NA, which jamovi shows as an empty (missing) cell.
+  d <- change_data()
+  d[change_t2()] <- d[change_t1()]
+  r <- suppressWarnings(er2$personchange(
+    data = d, vars1 = change_t1(), vars2 = change_t2(),
+    estimateRetestSd = TRUE, retestIter = 60, retestBootIter = 60))
+  rt <- r$retestTable
+  expect_lt(rt$asDF$value[rt$asDF$quantity == "Occasion variance"], 0)
+  for (col in c("value", "lower", "upper")) {
+    v <- rt$getCell(rowKey = "sd", col)$value
+    expect_true(is.logical(v) && is.na(v), info = col)
+  }
+  expect_match(rt$notes$negative$note, "no retest SD is reported")
+})
+
 test_that("the retest SD simulation is cached on its own signature", {
   d <- change_data()
   run <- function(state, iter = 60, ...) {

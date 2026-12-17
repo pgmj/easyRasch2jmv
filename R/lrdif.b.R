@@ -34,6 +34,9 @@ lrdifClass <- R6::R6Class(
     # .run
     # ---------------------------------------------------------------------
     .run = function() {
+      # Empty numeric cells would show as NaN in jamovi (er2_blank_na()).
+      on.exit(er2_blank_na(self$results), add = TRUE)
+
       vars   <- self$options$vars
       difVar <- self$options$difVar
       if (length(vars) == 0L || is.null(difVar))
@@ -384,8 +387,10 @@ lrdifClass <- R6::R6Class(
     },
 
     # ---------------------------------------------------------------------
-    # Plot states. A plot gets state only when its level ran without error;
-    # the render functions call RMdifAnchor(output = "ggplot").
+    # Plot states. A plot gets state only when its level ran without error.
+    # Each figure is built here and stored as a grob (.storePlot()), so the
+    # render functions only draw it: jamovi calls them on every resize and
+    # export, and RMdifAnchor() takes about a second per figure.
     # ---------------------------------------------------------------------
     .setPlotStates = function(df, dif2, ref, cache, levels_on) {
       ok <- function(lv) {
@@ -396,19 +401,22 @@ lrdifClass <- R6::R6Class(
       if (isTRUE(self$options$showDiffPlot)) {
         if (levels_on[["item"]] && ok("item")) {
           self$results$itemPlot$setSize(600, max(400, 180 + 35 * n_items))
-          self$results$itemPlot$setState(st)
+          private$.storePlot(self$results$itemPlot, st, "item",
+                             "differences")
         }
         if (levels_on[["threshold"]] && ok("threshold")) {
           n_rows <- nrow(cache$res$threshold$table)
           self$results$thresholdPlot$setSize(
             600, max(500, 200 + 18 * n_rows))
-          self$results$thresholdPlot$setState(st)
+          private$.storePlot(self$results$thresholdPlot, st, "threshold",
+                             "differences")
         }
         if (levels_on[["spacing"]] && ok("spacing")) {
           n_rows <- sum(cache$res$spacing$table$df)
           self$results$spacingPlot$setSize(
             600, max(500, 200 + 26 * n_rows))
-          self$results$spacingPlot$setState(st)
+          private$.storePlot(self$results$spacingPlot, st, "spacing",
+                             "differences")
         }
       }
       if (isTRUE(self$options$showSpacingGroups) && levels_on[["spacing"]] &&
@@ -416,50 +424,69 @@ lrdifClass <- R6::R6Class(
         n_rows <- sum(cache$res$spacing$table$df)
         self$results$spacingGroupsPlot$setSize(
           600, max(550, 200 + 30 * n_rows))
-        self$results$spacingGroupsPlot$setState(st)
+        private$.storePlot(self$results$spacingGroupsPlot, st, "spacing",
+                           "groups")
       }
       if (isTRUE(self$options$showCriterion)) {
         # The criterion plot shows the item-level anchor search only, so
         # only a failure at that level blocks it.
         if (is.null(cache$res$item$error))
-          self$results$criterionPlot$setState(st)
+          private$.storePlot(self$results$criterionPlot, st, "item",
+                             "criterion")
       }
     },
 
-    .anchorPlot = function(image, level, plot_type) {
-      if (is.null(image$state)) return(FALSE)
-      s <- image$state
-      p <- suppressWarnings(suppressMessages(
-        easyRasch2::RMdifAnchor(
-          s$df,
-          dif_var    = s$dif,
-          anchor     = self$options$anchor,
-          level      = level,
-          correction = self$options$correction,
-          reference  = s$ref,
-          seed       = as.integer(self$options$seed),
-          output     = "ggplot",
-          plot_type  = plot_type
-        )
-      ))
-      print(er2_bump_text(p, width_px = image$width))
-      TRUE
+    # Build one figure and store it with the data it was drawn from. The
+    # plots' clearWith covers the anchor, correction and seed, so a state
+    # that survives a rerun with the same data, DIF variable and groups is
+    # still current and is kept. A failure leaves the plot without state,
+    # as a failure at render time used to leave it empty.
+    .storePlot = function(image, st, level, plot_type) {
+      old <- image$state
+      if (!is.null(old) && !is.null(old$grob) &&
+          identical(old$df, st$df) && identical(old$dif, st$dif) &&
+          identical(old$ref, st$ref))
+        return(invisible(NULL))
+      grob <- tryCatch({
+        p <- suppressWarnings(suppressMessages(
+          easyRasch2::RMdifAnchor(
+            st$df,
+            dif_var    = st$dif,
+            anchor     = self$options$anchor,
+            level      = level,
+            correction = self$options$correction,
+            reference  = st$ref,
+            seed       = as.integer(self$options$seed),
+            output     = "ggplot",
+            plot_type  = plot_type
+          )
+        ))
+        er2_plot_grob(p, width_px = image$width)
+      }, error = function(e) NULL)
+      if (!is.null(grob))
+        image$setState(c(st, list(grob = grob)))
+      invisible(NULL)
+    },
+
+    .anchorPlot = function(image) {
+      if (is.null(image$state) || is.null(image$state$grob)) return(FALSE)
+      er2_draw_grob(image$state$grob)
     },
 
     .itemPlot = function(image, ggtheme, theme, ...) {
-      private$.anchorPlot(image, "item", "differences")
+      private$.anchorPlot(image)
     },
     .thresholdPlot = function(image, ggtheme, theme, ...) {
-      private$.anchorPlot(image, "threshold", "differences")
+      private$.anchorPlot(image)
     },
     .spacingPlot = function(image, ggtheme, theme, ...) {
-      private$.anchorPlot(image, "spacing", "differences")
+      private$.anchorPlot(image)
     },
     .spacingGroupsPlot = function(image, ggtheme, theme, ...) {
-      private$.anchorPlot(image, "spacing", "groups")
+      private$.anchorPlot(image)
     },
     .criterionPlot = function(image, ggtheme, theme, ...) {
-      private$.anchorPlot(image, "item", "criterion")
+      private$.anchorPlot(image)
     },
 
     # ---------------------------------------------------------------------

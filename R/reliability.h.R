@@ -7,6 +7,7 @@ reliabilityOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
     public = list(
         initialize = function(
             vars = NULL,
+            rmu = FALSE,
             estim = "WLE",
             draws = 500,
             rmuIter = 20,
@@ -17,7 +18,7 @@ reliabilityOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
             bootIter = 200,
             seed = 42,
             showCurve = FALSE,
-            curveStatistic = "sem",
+            curveStatistic = "reliability",
             curveReference = TRUE,
             showDensity = TRUE,
             useBenchmark = FALSE,
@@ -41,6 +42,10 @@ reliabilityOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 permitted=list(
                     "numeric"),
                 rejectInf=TRUE)
+            private$..rmu <- jmvcore::OptionBool$new(
+                "rmu",
+                rmu,
+                default=FALSE)
             private$..estim <- jmvcore::OptionList$new(
                 "estim",
                 estim,
@@ -105,7 +110,7 @@ reliabilityOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     "sem",
                     "reliability",
                     "information"),
-                default="sem")
+                default="reliability")
             private$..curveReference <- jmvcore::OptionBool$new(
                 "curveReference",
                 curveReference,
@@ -142,6 +147,7 @@ reliabilityOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 max=501)
 
             self$.addOption(private$..vars)
+            self$.addOption(private$..rmu)
             self$.addOption(private$..estim)
             self$.addOption(private$..draws)
             self$.addOption(private$..rmuIter)
@@ -163,6 +169,7 @@ reliabilityOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
         }),
     active = list(
         vars = function() private$..vars$value,
+        rmu = function() private$..rmu$value,
         estim = function() private$..estim$value,
         draws = function() private$..draws$value,
         rmuIter = function() private$..rmuIter$value,
@@ -183,6 +190,7 @@ reliabilityOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
         nNodes = function() private$..nNodes$value),
     private = list(
         ..vars = NA,
+        ..rmu = NA,
         ..estim = NA,
         ..draws = NA,
         ..rmuIter = NA,
@@ -236,6 +244,7 @@ reliabilityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     "mislevy1991"),
                 clearWith=list(
                     "vars",
+                    "rmu",
                     "estim",
                     "draws",
                     "rmuIter",
@@ -274,6 +283,7 @@ reliabilityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 title="",
                 clearWith=list(
                     "vars",
+                    "rmu",
                     "estim",
                     "draws",
                     "rmuIter",
@@ -343,6 +353,7 @@ reliabilityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 visible=FALSE,
                 clearWith=list(
                     "vars",
+                    "rmu",
                     "estim",
                     "draws",
                     "rmuIter",
@@ -425,6 +436,7 @@ reliabilityBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' 
 #' @param data .
 #' @param vars .
+#' @param rmu .
 #' @param estim .
 #' @param draws .
 #' @param rmuIter .
@@ -463,6 +475,7 @@ reliabilityBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 reliability <- function(
     data,
     vars,
+    rmu = FALSE,
     estim = "WLE",
     draws = 500,
     rmuIter = 20,
@@ -473,7 +486,7 @@ reliability <- function(
     bootIter = 200,
     seed = 42,
     showCurve = FALSE,
-    curveStatistic = "sem",
+    curveStatistic = "reliability",
     curveReference = TRUE,
     showDensity = TRUE,
     useBenchmark = FALSE,
@@ -494,6 +507,7 @@ reliability <- function(
 
     options <- reliabilityOptions$new(
         vars = vars,
+        rmu = rmu,
         estim = estim,
         draws = draws,
         rmuIter = rmuIter,

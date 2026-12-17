@@ -11,6 +11,7 @@ items:
       refs: [easyRasch2jmv, easyRasch2, zeileis2026, warm1989, green1984, chalmers2012, bignardi2025, mislevy1991]
       clearWith:
           - vars
+          - rmu
           - estim
           - draws
           - rmuIter
@@ -44,6 +45,7 @@ items:
       type: Html
       clearWith:
           - vars
+          - rmu
           - estim
           - draws
           - rmuIter
@@ -116,6 +118,7 @@ items:
       visible: false
       clearWith:
           - vars
+          - rmu
           - estim
           - draws
           - rmuIter

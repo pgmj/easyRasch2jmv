@@ -69,6 +69,9 @@ locdepq3Class <- R6::R6Class(
     },
 
     .run = function() {
+      # Empty numeric cells would show as NaN in jamovi (er2_blank_na()).
+      on.exit(er2_blank_na(self$results), add = TRUE)
+
       # Return early / explain if requirements not met. With 2 items the
       # unidimensional Rasch model has too few degrees of freedom for a
       # meaningful residual analysis, so at least 3 items are required.

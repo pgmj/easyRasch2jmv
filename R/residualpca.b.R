@@ -29,6 +29,9 @@ residualpcaClass <- R6::R6Class(
     # .run
     # ---------------------------------------------------------------------
     .run = function() {
+      # Empty numeric cells would show as NaN in jamovi (er2_blank_na()).
+      on.exit(er2_blank_na(self$results), add = TRUE)
+
 
       # 1. Return early / explain if requirements not met. With 2 items
       # the residual PCA has a single possible contrast (the two items

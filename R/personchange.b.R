@@ -75,6 +75,9 @@ personchangeClass <- R6::R6Class(
     # .run
     # ---------------------------------------------------------------------
     .run = function() {
+      # Empty numeric cells would show as NaN in jamovi (er2_blank_na()).
+      on.exit(er2_blank_na(self$results), add = TRUE)
+
       v1 <- self$options$vars1
       v2 <- self$options$vars2
       if (is.null(v1) || is.null(v2) || length(v1) == 0 || length(v2) == 0)
@@ -707,6 +710,10 @@ personchangeClass <- R6::R6Class(
       }
 
       # Rows and labels come from .init(); only the values are set here.
+      # A missing number (NA_real_) reaches jamovi as a number and shows as
+      # "NaN"; a logical NA is sent as a missing cell and shows empty. The
+      # SD and its interval are NA_real_ when the variance is negative.
+      cell <- function(x) if (is.na(x)) NA else x
       vals <- list(
         varchange = list(res$var_change[1L], NA, NA),
         varerror  = list(res$var_error[1L], NA, NA),
@@ -715,9 +722,9 @@ personchangeClass <- R6::R6Class(
       )
       for (key in names(vals)) {
         rt$setRow(rowKey = key, values = list(
-          value = vals[[key]][[1L]],
-          lower = vals[[key]][[2L]],
-          upper = vals[[key]][[3L]]
+          value = cell(vals[[key]][[1L]]),
+          lower = cell(vals[[key]][[2L]]),
+          upper = cell(vals[[key]][[3L]])
         ))
       }
 
@@ -740,8 +747,9 @@ personchangeClass <- R6::R6Class(
         rt$setNote("negative", paste0(
           "The occasion variance came out negative, which happens when ",
           "the observed change varies by less than measurement error ",
-          "alone predicts. It is reported rather than set to zero. Treat ",
-          "it as no detectable occasion fluctuation, estimated imprecisely."
+          "alone predicts. It is reported rather than set to zero, so no ",
+          "retest SD is reported. Treat it as no detectable occasion ",
+          "fluctuation, estimated imprecisely."
         ))
       }
     },

@@ -37,26 +37,6 @@ analyses:
       RMitemInfitPlot() with the same seed and iterations. Single-core
       sequential processing is used.
     menuSubgroup: Item fit
-  - title: Category Fit
-    name: catfit
-    ns: easyRasch2jmv
-    menuGroup: easyRasch2jmv
-    menuTitle: Category Fit
-    category: analyses
-    description: |-
-      Tests, for each item, whether its response categories work as the
-      partial credit model predicts given the respondent's total score,
-      using the easyRasch2 R package (RMitemCatFit()). The model's
-      probability of a response in category k or higher, given the total
-      score, depends on the item parameters alone, so no person
-      locations are estimated. The test detects categories that
-      respondents do not distinguish, categories used in the wrong
-      order, and steps that separate respondents more or less than the
-      scoring assumes, also when the threshold estimates are ordered.
-      Results match easyRasch2::RMitemCatFit() and RMitemCatFitPlot()
-      with the same seed and iterations. Single-core sequential
-      processing is used.
-    menuSubgroup: Item fit
   - title: Item-Restscore Correlations
     name: itemrestscore
     ns: easyRasch2jmv
@@ -109,6 +89,26 @@ analyses:
       per total score -- and observed means that deviate from the
       expected curve indicate localized item misfit. Drawn by
       easyRasch2::RMitemICCPlot() (CML item estimation via psychotools).
+    menuSubgroup: Item fit
+  - title: Category Fit
+    name: catfit
+    ns: easyRasch2jmv
+    menuGroup: easyRasch2jmv
+    menuTitle: Category Fit
+    category: analyses
+    description: |-
+      Tests, for each item, whether its response categories work as the
+      partial credit model predicts given the respondent's total score,
+      using the easyRasch2 R package (RMitemCatFit()). The model's
+      probability of a response in category k or higher, given the total
+      score, depends on the item parameters alone, so no person
+      locations are estimated. The test detects categories that
+      respondents do not distinguish, categories used in the wrong
+      order, and steps that separate respondents more or less than the
+      scoring assumes, also when the threshold estimates are ordered.
+      Results match easyRasch2::RMitemCatFit() and RMitemCatFitPlot()
+      with the same seed and iterations. Single-core sequential
+      processing is used.
     menuSubgroup: Item fit
   - title: Dynamic CFA Fit-Index Cutoffs
     name: cfacutoff

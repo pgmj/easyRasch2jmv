@@ -36,7 +36,7 @@ children:
     margin: large
     children:
       - type: Label
-        label: Anchored tests (two groups)
+        label: Anchored Tests (Two Groups)
         children:
           - type: CheckBox
             name: testItem
@@ -45,7 +45,7 @@ children:
           - type: CheckBox
             name: testSpacing
       - type: Label
-        label: All groups of the DIF variable
+        label: All Groups of the DIF Variable
         children:
           - type: CheckBox
             name: lrTest

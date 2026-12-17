@@ -14,6 +14,9 @@ difimpactClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
     },
 
     .run = function() {
+      # Empty numeric cells would show as NaN in jamovi (er2_blank_na()).
+      on.exit(er2_blank_na(self$results), add = TRUE)
+
       vars      <- self$options$vars
       dif_items <- self$options$difItems
       difVar    <- self$options$difVar

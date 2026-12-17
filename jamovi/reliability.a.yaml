@@ -54,6 +54,11 @@ options:
           - numeric
       rejectInf: true
 
+    - name: rmu
+      title: RMU (plausible values)
+      type: Bool
+      default: false
+
     - name: estim
       title: Theta estimator (RMU)
       type: List
@@ -135,7 +140,7 @@ options:
             title: Conditional reliability
           - name: information
             title: Test information
-      default: sem
+      default: reliability
 
     - name: curveReference
       title: Marginal reliability as a reference line
